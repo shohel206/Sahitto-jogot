@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useEffect, useState } from "react";
@@ -6,8 +5,20 @@ import Link from "next/link";
 import { supabase } from "@/lib/supabase";
 import InstallButton from "@/InstallButton";
 
+interface Book {
+  id: string;
+  title: string;
+  author_name: string | null;
+  content: string | null;
+  cover_url: string | null;
+  created_at?: string;
+}
+
 export default function HomePage() {
   const [userEmail, setUserEmail] = useState<string | null>(null);
+  const [books, setBooks] = useState<Book[]>([]);
+  const [loadingBooks, setLoadingBooks] = useState(true);
+  const [booksError, setBooksError] = useState<string | null>(null);
 
   useEffect(() => {
     supabase.auth.getUser().then(({ data }) => {
@@ -17,6 +28,31 @@ export default function HomePage() {
     const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
       setUserEmail(session?.user?.email ?? null);
     });
+
+    // Supabase থেকে প্রকাশিত বই ও গল্প লোড করা
+    async function fetchBooks() {
+      setLoadingBooks(true);
+      setBooksError(null);
+      try {
+        const { data, error } = await supabase
+          .from("books")
+          .select("id, title, author_name, content, cover_url, created_at")
+          .order("created_at", { ascending: false });
+
+        if (error) throw error;
+        setBooks((data as Book[]) ?? []);
+      } catch (err: unknown) {
+        const message =
+          err && typeof err === "object" && "message" in err
+            ? String((err as { message: unknown }).message)
+            : "লেখাগুলো লোড করতে সমস্যা হয়েছে।";
+        setBooksError(message);
+      } finally {
+        setLoadingBooks(false);
+      }
+    }
+
+    fetchBooks();
 
     return () => {
       listener.subscription.unsubscribe();
@@ -124,12 +160,97 @@ export default function HomePage() {
               background: "#1e293b",
             }}
           >
-            <h2 style={{ margin: "0 0 0.5rem", fontSize: "1.15rem" }}>
+            <h2 style={{ margin: "0 0 1rem", fontSize: "1.15rem" }}>
               প্রকাশিত বই ও গল্প
             </h2>
-            <p style={{ margin: 0, color: "#94a3b8", fontSize: "0.95rem" }}>
-              পরবর্তী ধাপে Supabase-এর টেবিল থেকে প্রকাশিত বইগুলোর তালিকা এবং কভার ছবি (book-covers) এখানে যুক্ত হবে।
-            </p>
+
+            {loadingBooks ? (
+              <p style={{ margin: 0, color: "#94a3b8", fontSize: "0.95rem" }}>
+                লেখাগুলো লোড হচ্ছে...
+              </p>
+            ) : booksError ? (
+              <p style={{ margin: 0, color: "#fca5a5", fontSize: "0.95rem" }}>
+                এরর: {booksError}
+              </p>
+            ) : books.length === 0 ? (
+              <p style={{ margin: 0, color: "#94a3b8", fontSize: "0.95rem" }}>
+                এখনো কোনো লেখা প্রকাশিত হয়নি। প্রথম লেখাটি প্রকাশ করুন!
+              </p>
+            ) : (
+              <div
+                style={{
+                  display: "grid",
+                  gridTemplateColumns: "repeat(auto-fill, minmax(220px, 1fr))",
+                  gap: "1rem",
+                }}
+              >
+                {books.map((book) => (
+                  <article
+                    key={book.id}
+                    style={{
+                      background: "#0f172a",
+                      border: "1px solid #334155",
+                      borderRadius: "10px",
+                      overflow: "hidden",
+                      display: "flex",
+                      flexDirection: "column",
+                    }}
+                  >
+                    {book.cover_url ? (
+                      <img
+                        src={book.cover_url}
+                        alt={book.title}
+                        style={{
+                          width: "100%",
+                          height: "150px",
+                          objectFit: "cover",
+                          display: "block",
+                        }}
+                      />
+                    ) : (
+                      <div
+                        style={{
+                          width: "100%",
+                          height: "150px",
+                          background: "linear-gradient(135deg, #1e293b, #334155)",
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "center",
+                          color: "#38bdf8",
+                          fontSize: "2.2rem",
+                          fontWeight: 700,
+                        }}
+                      >
+                        {book.title ? book.title.charAt(0) : "স"}
+                      </div>
+                    )}
+
+                    <div style={{ padding: "0.9rem", flex: 1 }}>
+                      <h3 style={{ margin: "0 0 0.35rem", fontSize: "1.05rem", color: "#f8fafc" }}>
+                        {book.title}
+                      </h3>
+                      <p style={{ margin: "0 0 0.6rem", fontSize: "0.85rem", color: "#38bdf8" }}>
+                        লেখক: {book.author_name || "অজানা লেখক"}
+                      </p>
+                      <p
+                        style={{
+                          margin: 0,
+                          fontSize: "0.88rem",
+                          color: "#94a3b8",
+                          lineHeight: 1.5,
+                          display: "-webkit-box",
+                          WebkitLineClamp: 3,
+                          WebkitBoxOrient: "vertical",
+                          overflow: "hidden",
+                        }}
+                      >
+                        {book.content}
+                      </p>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            )}
           </div>
         </section>
       </div>
