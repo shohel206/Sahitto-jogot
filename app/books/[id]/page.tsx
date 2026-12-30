@@ -3,7 +3,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 
 interface Book {
@@ -12,19 +12,28 @@ interface Book {
   author_name: string | null;
   content: string | null;
   cover_url: string | null;
+  user_id?: string | null;
   created_at?: string;
 }
 
 export default function BookDetailPage() {
   const params = useParams();
+  const router = useRouter();
   const id = params?.id as string;
 
   const [book, setBook] = useState<Book | null>(null);
+  const [currentUserId, setCurrentUserId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [deleting, setDeleting] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!id) return;
+
+    supabase.auth.getUser().then(({ data }) => {
+      setCurrentUserId(data.user?.id ?? null);
+    });
 
     async function fetchBook() {
       setLoading(true);
@@ -32,7 +41,7 @@ export default function BookDetailPage() {
       try {
         const { data, error: fetchError } = await supabase
           .from("books")
-          .select("id, title, author_name, content, cover_url, created_at")
+          .select("id, title, author_name, content, cover_url, user_id, created_at")
           .eq("id", id)
           .single();
 
@@ -51,6 +60,31 @@ export default function BookDetailPage() {
 
     fetchBook();
   }, [id]);
+
+  async function handleDelete() {
+    if (!book) return;
+    setDeleting(true);
+    setError(null);
+    try {
+      const { error: deleteError } = await supabase
+        .from("books")
+        .delete()
+        .eq("id", book.id);
+
+      if (deleteError) throw deleteError;
+      router.push("/");
+    } catch (err: unknown) {
+      const message =
+        err && typeof err === "object" && "message" in err
+          ? String((err as { message: unknown }).message)
+          : "গল্পটি ডিলিট করতে সমস্যা হয়েছে।";
+      setError(message);
+      setDeleting(false);
+      setConfirmDelete(false);
+    }
+  }
+
+  const isAuthor = Boolean(currentUserId && book?.user_id && currentUserId === book.user_id);
 
   return (
     <main
@@ -157,6 +191,79 @@ export default function BookDetailPage() {
               >
                 {book.content}
               </div>
+
+              {isAuthor && (
+                <div
+                  style={{
+                    marginTop: "2rem",
+                    paddingTop: "1rem",
+                    borderTop: "1px solid #334155",
+                    display: "flex",
+                    flexWrap: "wrap",
+                    gap: "0.75rem",
+                    alignItems: "center",
+                    justifyContent: "flex-end",
+                  }}
+                >
+                  {!confirmDelete ? (
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDelete(true)}
+                      style={{
+                        padding: "0.55rem 1rem",
+                        borderRadius: "8px",
+                        border: "1px solid #ef4444",
+                        background: "transparent",
+                        color: "#fca5a5",
+                        cursor: "pointer",
+                        fontSize: "0.9rem",
+                        fontWeight: 600,
+                      }}
+                    >
+                      গল্পটি ডিলিট করুন
+                    </button>
+                  ) : (
+                    <>
+                      <span style={{ color: "#fca5a5", fontSize: "0.88rem" }}>
+                        আপনি কি নিশ্চিতভাবে ডিলিট করতে চান?
+                      </span>
+                      <button
+                        type="button"
+                        disabled={deleting}
+                        onClick={handleDelete}
+                        style={{
+                          padding: "0.5rem 0.95rem",
+                          borderRadius: "8px",
+                          border: "none",
+                          background: "#ef4444",
+                          color: "#ffffff",
+                          cursor: deleting ? "not-allowed" : "pointer",
+                          fontSize: "0.88rem",
+                          fontWeight: 700,
+                        }}
+                      >
+                        {deleting ? "ডিলিট হচ্ছে..." : "হ্যাঁ, ডিলিট করুন"}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={deleting}
+                        onClick={() => setConfirmDelete(false)}
+                        style={{
+                          padding: "0.5rem 0.9rem",
+                          borderRadius: "8px",
+                          border: "1px solid #475569",
+                          background: "transparent",
+                          color: "#cbd5e1",
+                          cursor: "pointer",
+                          fontSize: "0.88rem",
+                        }}
+                      >
+                        বাতিল
+                      </button>
+                    </>
+                  )}
+                </div>
+              )}
             </div>
           </article>
         )}
