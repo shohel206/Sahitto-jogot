@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useEffect, useState } from "react";
@@ -185,69 +186,76 @@ export default function HomePage() {
                 }}
               >
                 {books.map((book) => (
-                  <article
+                  <Link
                     key={book.id}
-                    style={{
-                      background: "#0f172a",
-                      border: "1px solid #334155",
-                      borderRadius: "10px",
-                      overflow: "hidden",
-                      display: "flex",
-                      flexDirection: "column",
-                    }}
+                    href={`/books/${book.id}`}
+                    style={{ textDecoration: "none", color: "inherit", display: "flex" }}
                   >
-                    {book.cover_url ? (
-                      <img
-                        src={book.cover_url}
-                        alt={book.title}
-                        style={{
-                          width: "100%",
-                          height: "150px",
-                          objectFit: "cover",
-                          display: "block",
-                        }}
-                      />
-                    ) : (
-                      <div
-                        style={{
-                          width: "100%",
-                          height: "150px",
-                          background: "linear-gradient(135deg, #1e293b, #334155)",
-                          display: "flex",
-                          alignItems: "center",
-                          justifyContent: "center",
-                          color: "#38bdf8",
-                          fontSize: "2.2rem",
-                          fontWeight: 700,
-                        }}
-                      >
-                        {book.title ? book.title.charAt(0) : "স"}
-                      </div>
-                    )}
+                    <article
+                      style={{
+                        background: "#0f172a",
+                        border: "1px solid #334155",
+                        borderRadius: "10px",
+                        overflow: "hidden",
+                        display: "flex",
+                        flexDirection: "column",
+                        width: "100%",
+                        cursor: "pointer",
+                      }}
+                    >
+                      {book.cover_url ? (
+                        <img
+                          src={book.cover_url}
+                          alt={book.title}
+                          style={{
+                            width: "100%",
+                            height: "150px",
+                            objectFit: "cover",
+                            display: "block",
+                          }}
+                        />
+                      ) : (
+                        <div
+                          style={{
+                            width: "100%",
+                            height: "150px",
+                            background: "linear-gradient(135deg, #1e293b, #334155)",
+                            display: "flex",
+                            alignItems: "center",
+                            justifyContent: "center",
+                            color: "#38bdf8",
+                            fontSize: "2.2rem",
+                            fontWeight: 700,
+                          }}
+                        >
+                          {book.title ? book.title.charAt(0) : "স"}
+                        </div>
+                      )}
 
-                    <div style={{ padding: "0.9rem", flex: 1 }}>
-                      <h3 style={{ margin: "0 0 0.35rem", fontSize: "1.05rem", color: "#f8fafc" }}>
-                        {book.title}
-                      </h3>
-                      <p style={{ margin: "0 0 0.6rem", fontSize: "0.85rem", color: "#38bdf8" }}>
-                        লেখক: {book.author_name || "অজানা লেখক"}
-                      </p>
-                      <p
-                        style={{
-                          margin: 0,
-                          fontSize: "0.88rem",
-                          color: "#94a3b8",
-                          lineHeight: 1.5,
-                          display: "-webkit-box",
-                          WebkitLineClamp: 3,
-                          WebkitBoxOrient: "vertical",
-                          overflow: "hidden",
-                        }}
-                      >
-                        {book.content}
-                      </p>
-                    </div>
-                  </article>
+                      <div style={{ padding: "0.9rem", flex: 1 }}>
+                        <h3 style={{ margin: "0 0 0.35rem", fontSize: "1.05rem", color: "#f8fafc" }}>
+                          {book.title}
+                        </h3>
+                        <p style={{ margin: "0 0 0.6rem", fontSize: "0.85rem", color: "#38bdf8" }}>
+                          লেখক: {book.author_name || "অজানা লেখক"}
+                        </p>
+                        <p
+                          style={{
+                            margin: 0,
+                            fontSize: "0.88rem",
+                            color: "#94a3b8",
+                            lineHeight: 1.5,
+                            display: "-webkit-box",
+                            WebkitLineClamp: 3,
+                            WebkitBoxOrient: "vertical",
+                            overflow: "hidden",
+                          }}
+                        >
+                          {book.content}
+                        </p>
+                      </div>
+                    </article>
+                  </Link>
                 ))}
               </div>
             )}
