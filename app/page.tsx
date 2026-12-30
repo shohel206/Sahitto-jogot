@@ -1,8 +1,10 @@
+```react
 "use client";
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { supabase } from "@/lib/supabase";
+import InstallButton from "@/InstallButton";
 
 export default function HomePage() {
   const [userEmail, setUserEmail] = useState<string | null>(null);
@@ -53,7 +55,9 @@ export default function HomePage() {
             </p>
           </div>
 
-          <div style={{ display: "flex", gap: "0.6rem", alignItems: "center" }}>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: "0.6rem", alignItems: "center" }}>
+            <InstallButton />
+
             <Link
               href="/write"
               style={{
@@ -107,7 +111,7 @@ export default function HomePage() {
         <section style={{ marginTop: "1.5rem" }}>
           <p style={{ color: "#cbd5e1", marginTop: 0 }}>
             {userEmail
-              ? `স্বাগতম, ${userEmail} — আপনি এখন লেখা প্রকাশ করতে পারেন।`
+              ? "স্বাগতম, " + userEmail + " — আপনি এখন লেখা প্রকাশ করতে পারেন।"
               : "পাঠক হিসেবে ঘুরে দেখুন, অথবা লেখক হিসেবে যুক্ত হতে লগইন করুন।"}
           </p>
 
@@ -124,7 +128,7 @@ export default function HomePage() {
               প্রকাশিত বই ও গল্প
             </h2>
             <p style={{ margin: 0, color: "#94a3b8", fontSize: "0.95rem" }}>
-              পরবর্তী ধাপে Supabase-এর টেবিল থেকে প্রকাশিত বইগুলোর তালিকা এবং কভার ছবি (`book-covers`) এখানে যুক্ত হবে।
+              পরবর্তী ধাপে Supabase-এর টেবিল থেকে প্রকাশিত বইগুলোর তালিকা এবং কভার ছবি (book-covers) এখানে যুক্ত হবে।
             </p>
           </div>
         </section>
@@ -132,3 +136,4 @@ export default function HomePage() {
     </main>
   );
 }
+```
