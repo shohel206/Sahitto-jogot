@@ -40,7 +40,7 @@ export default function WritePage() {
 
       if (coverFile) {
         const fileExt = coverFile.name.split(".").pop();
-        const fileName = `${userId}-${Date.now()}.${fileExt}`;
+        const fileName = userId + "-" + Date.now() + "." + fileExt;
 
         const { error: uploadError } = await supabase.storage
           .from("book-covers")
