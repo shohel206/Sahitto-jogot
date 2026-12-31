@@ -26,6 +26,7 @@ export default function BookDetailPage() {
   const [loading, setLoading] = useState(true);
   const [deleting, setDeleting] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [copied, setCopied] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -81,6 +82,26 @@ export default function BookDetailPage() {
       setError(message);
       setDeleting(false);
       setConfirmDelete(false);
+    }
+  }
+
+  async function handleCopy() {
+    if (!book) return;
+    const textToCopy = `${book.title}\nলেখক: ${book.author_name || "অজানা লেখক"}\n\n${book.content || ""}`;
+    try {
+      await navigator.clipboard.writeText(textToCopy);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      // পুরোনো ব্রাউজারের জন্য ফলব্যাক
+      const textarea = document.createElement("textarea");
+      textarea.value = textToCopy;
+      document.body.appendChild(textarea);
+      textarea.select();
+      document.execCommand("copy");
+      document.body.removeChild(textarea);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
     }
   }
 
@@ -176,9 +197,31 @@ export default function BookDetailPage() {
                   color: "#38bdf8",
                   borderBottom: "1px solid #334155",
                   paddingBottom: "1rem",
+                  display: "flex",
+                  flexWrap: "wrap",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  gap: "0.75rem",
                 }}
               >
-                লেখক: {book.author_name || "অজানা লেখক"}
+                <span>লেখক: {book.author_name || "অজানা লেখক"}</span>
+                <button
+                  type="button"
+                  onClick={handleCopy}
+                  style={{
+                    padding: "0.4rem 0.85rem",
+                    borderRadius: "8px",
+                    border: "1px solid #38bdf8",
+                    background: copied ? "#38bdf8" : "transparent",
+                    color: copied ? "#0f172a" : "#38bdf8",
+                    cursor: "pointer",
+                    fontSize: "0.85rem",
+                    fontWeight: 600,
+                    transition: "all 0.2s ease",
+                  }}
+                >
+                  {copied ? "✓ কপি হয়েছে!" : "লেখা কপি করুন"}
+                </button>
               </p>
 
               <div
