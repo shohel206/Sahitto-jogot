@@ -12,6 +12,20 @@ interface ChatMessage {
   receiver_id: string;
   content: string;
   created_at: string;
+  read_at?: string | null;
+}
+
+function formatBanglaDateTime(iso: string): string {
+  try {
+    return new Date(iso).toLocaleString("bn-BD", {
+      day: "numeric",
+      month: "short",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+  } catch {
+    return "";
+  }
 }
 
 export default function DirectChatPage() {
@@ -318,7 +332,7 @@ export default function DirectChatPage() {
         // আগের মেসেজগুলো লোড
         const { data: msgs, error: msgError } = await supabase
           .from("messages")
-          .select("id, sender_id, receiver_id, content, created_at")
+          .select("id, sender_id, receiver_id, content, created_at, read_at")
           .or(
             `and(sender_id.eq.${me.id},receiver_id.eq.${partnerId}),and(sender_id.eq.${partnerId},receiver_id.eq.${me.id})`
           )
@@ -328,7 +342,19 @@ export default function DirectChatPage() {
           throw new Error(msgError.message || "messages টেবিল লোড করা যায়নি।");
         }
 
-        setMessages((msgs as ChatMessage[]) ?? []);
+        const loadedMsgs = (msgs as ChatMessage[]) ?? [];
+        setMessages(loadedMsgs);
+
+        // আমার কাছে আসা অপঠিত মেসেজগুলো সিন মার্ক করা
+        const hasUnread = loadedMsgs.some((m) => m.receiver_id === me.id && !m.read_at);
+        if (hasUnread) {
+          await supabase
+            .from("messages")
+            .update({ read_at: new Date().toISOString() })
+            .eq("sender_id", partnerId)
+            .eq("receiver_id", me.id)
+            .is("read_at", null);
+        }
 
         // রিয়েলটাইম মেসেজ আপডেট
         channel = supabase
@@ -336,13 +362,32 @@ export default function DirectChatPage() {
           .on(
             "postgres_changes",
             { event: "INSERT", schema: "public", table: "messages" },
-            (payload) => {
+            async (payload) => {
               const row = payload.new as ChatMessage;
               const isRelevant =
                 (row.sender_id === me.id && row.receiver_id === partnerId) ||
                 (row.sender_id === partnerId && row.receiver_id === me.id);
               if (isRelevant) {
                 setMessages((prev) => (prev.some((m) => m.id === row.id) ? prev : [...prev, row]));
+                if (row.receiver_id === me.id && !row.read_at) {
+                  await supabase
+                    .from("messages")
+                    .update({ read_at: new Date().toISOString() })
+                    .eq("id", row.id);
+                }
+              }
+            }
+          )
+          .on(
+            "postgres_changes",
+            { event: "UPDATE", schema: "public", table: "messages" },
+            (payload) => {
+              const row = payload.new as ChatMessage;
+              const isRelevant =
+                (row.sender_id === me.id && row.receiver_id === partnerId) ||
+                (row.sender_id === partnerId && row.receiver_id === me.id);
+              if (isRelevant) {
+                setMessages((prev) => prev.map((m) => (m.id === row.id ? { ...m, ...row } : m)));
               }
             }
           )
@@ -429,7 +474,7 @@ export default function DirectChatPage() {
           receiver_id: partnerId,
           content: text,
         })
-        .select("id, sender_id, receiver_id, content, created_at")
+        .select("id, sender_id, receiver_id, content, created_at, read_at")
         .single();
 
       if (insertError) {
@@ -721,11 +766,23 @@ export default function DirectChatPage() {
                     background: mine ? "#38bdf8" : "#0f172a",
                     color: mine ? "#0f172a" : "#f8fafc",
                     border: mine ? "none" : "1px solid #334155",
-                    whiteSpace: "pre-wrap",
                     fontSize: "0.94rem",
                   }}
                 >
-                  {m.content}
+                  <div style={{ whiteSpace: "pre-wrap" }}>{m.content}</div>
+                  <div
+                    style={{
+                      marginTop: "0.3rem",
+                      fontSize: "0.72rem",
+                      color: mine ? "#082f49" : "#94a3b8",
+                      display: "flex",
+                      justifyContent: "flex-end",
+                      gap: "0.35rem",
+                    }}
+                  >
+                    <span>{formatBanglaDateTime(m.created_at)}</span>
+                    {mine && <span>{m.read_at ? "• ✓✓ সিন" : "• ✓ পাঠানো"}</span>}
+                  </div>
                 </div>
               );
             })
