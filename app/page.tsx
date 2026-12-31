@@ -21,6 +21,7 @@ const CATEGORIES = ["সব", "গল্প", "উপন্যাস", "কব�
 
 export default function HomePage() {
   const [userEmail, setUserEmail] = useState<string | null>(null);
+  const [userName, setUserName] = useState<string | null>(null);
   const [books, setBooks] = useState<Book[]>([]);
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("সব");
@@ -30,13 +31,27 @@ export default function HomePage() {
   const [page, setPage] = useState(0);
   const [booksError, setBooksError] = useState<string | null>(null);
 
+  function applyUser(user: { email?: string | null; user_metadata?: Record<string, unknown> } | null) {
+    if (!user) {
+      setUserEmail(null);
+      setUserName(null);
+      return;
+    }
+    setUserEmail(user.email ?? null);
+    const metaName =
+      user.user_metadata?.full_name ||
+      user.user_metadata?.name ||
+      user.user_metadata?.username;
+    setUserName(metaName ? String(metaName) : null);
+  }
+
   useEffect(() => {
     supabase.auth.getUser().then(({ data }) => {
-      setUserEmail(data.user?.email ?? null);
+      applyUser(data.user ?? null);
     });
 
     const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
-      setUserEmail(session?.user?.email ?? null);
+      applyUser(session?.user ?? null);
     });
 
     return () => {
@@ -160,21 +175,37 @@ export default function HomePage() {
             </Link>
 
             {userEmail ? (
-              <button
-                type="button"
-                onClick={handleSignOut}
-                style={{
-                  padding: "0.55rem 0.9rem",
-                  borderRadius: "8px",
-                  border: "1px solid #475569",
-                  background: "transparent",
-                  color: "#f8fafc",
-                  cursor: "pointer",
-                  fontSize: "0.9rem",
-                }}
-              >
-                লগআউট
-              </button>
+              <>
+                <Link
+                  href="/profile"
+                  style={{
+                    padding: "0.55rem 0.9rem",
+                    borderRadius: "8px",
+                    border: "1px solid #38bdf8",
+                    color: "#38bdf8",
+                    textDecoration: "none",
+                    fontWeight: 600,
+                    fontSize: "0.9rem",
+                  }}
+                >
+                  প্রোফাইল
+                </Link>
+                <button
+                  type="button"
+                  onClick={handleSignOut}
+                  style={{
+                    padding: "0.55rem 0.9rem",
+                    borderRadius: "8px",
+                    border: "1px solid #475569",
+                    background: "transparent",
+                    color: "#f8fafc",
+                    cursor: "pointer",
+                    fontSize: "0.9rem",
+                  }}
+                >
+                  লগআউট
+                </button>
+              </>
             ) : (
               <Link
                 href="/auth"
@@ -197,7 +228,7 @@ export default function HomePage() {
         <section style={{ marginTop: "1.5rem" }}>
           <p style={{ color: "#cbd5e1", marginTop: 0 }}>
             {userEmail
-              ? "স্বাগতম, " + userEmail + " — আপনি এখন লেখা প্রকাশ করতে পারেন।"
+              ? `স্বাগতম, ${userName || userEmail} — আপনি এখন লেখা প্রকাশ করতে পারেন।`
               : "পাঠক হিসেবে ঘুরে দেখুন, অথবা লেখক হিসেবে যুক্ত হতে লগইন করুন।"}
           </p>
 
