@@ -26,6 +26,14 @@ export default function WritePage() {
         router.push("/auth");
       } else {
         setUserId(data.user.id);
+        // প্রোফাইলে সেট করা নাম থাকলে স্বয়ংক্রিয়ভাবে লেখকের ঘরে বসিয়ে দেওয়া
+        const savedName =
+          data.user.user_metadata?.full_name ||
+          data.user.user_metadata?.name ||
+          data.user.user_metadata?.username;
+        if (savedName) {
+          setAuthorName(String(savedName));
+        }
       }
     });
   }, [router]);
