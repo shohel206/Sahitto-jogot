@@ -152,16 +152,24 @@ export default function ProfilePage() {
         .in("id", uniqueIds);
 
       for (const p of profs ?? []) {
-        const resolvedName = p.full_name || p.display_name || "পাঠক/লেখক";
-        peopleMap.set(p.id, {
-          id: p.id,
-          name: resolvedName,
-          avatar_url: p.avatar_url || null,
-        });
+        const rawName = (p.full_name || p.display_name || "").trim();
+        if (rawName && rawName !== "পাঠক/লেখক") {
+          peopleMap.set(p.id, {
+            id: p.id,
+            name: rawName,
+            avatar_url: p.avatar_url || null,
+          });
+        } else if (p.avatar_url) {
+          peopleMap.set(p.id, {
+            id: p.id,
+            name: "",
+            avatar_url: p.avatar_url,
+          });
+        }
       }
 
       // ২. যদি কারো প্রোফাইল টেবিলে নাম না থাকে, তবে books টেবিল থেকে author_name নেওয়া
-      const missingIds = uniqueIds.filter((id) => !peopleMap.has(id));
+      const missingIds = uniqueIds.filter((id) => !peopleMap.has(id) || peopleMap.get(id)?.name === "পাঠক/লেখক");
       if (missingIds.length > 0) {
         const { data: bAuthors } = await supabase
           .from("books")
@@ -169,12 +177,40 @@ export default function ProfilePage() {
           .in("user_id", missingIds);
 
         for (const b of bAuthors ?? []) {
-          if (!peopleMap.has(b.user_id) && b.author_name) {
+          if (b.author_name && b.author_name.trim()) {
+            const existing = peopleMap.get(b.user_id);
             peopleMap.set(b.user_id, {
               id: b.user_id,
-              name: b.author_name,
-              avatar_url: null,
+              name: b.author_name.trim(),
+              avatar_url: existing?.avatar_url ?? null,
             });
+          }
+        }
+      }
+
+      // ৩. তাও না পেলে comments টেবিল থেকে author_name নেওয়া
+      const missingCommentIds = uniqueIds.filter(
+        (id) => !peopleMap.has(id) || peopleMap.get(id)?.name === "পাঠক/লেখক"
+      );
+      if (missingCommentIds.length > 0) {
+        const { data: cAuthors } = await supabase
+          .from("comments")
+          .select("user_id, author_name, created_at")
+          .in("user_id", missingCommentIds)
+          .not("author_name", "is", null)
+          .order("created_at", { ascending: false });
+
+        for (const c of cAuthors ?? []) {
+          const cName = (c.author_name || "").trim();
+          if (cName && cName !== "পাঠক") {
+            const existing = peopleMap.get(c.user_id);
+            if (!existing || existing.name === "পাঠক/লেখক") {
+              peopleMap.set(c.user_id, {
+                id: c.user_id,
+                name: cName,
+                avatar_url: existing?.avatar_url ?? null,
+              });
+            }
           }
         }
       }
