@@ -28,9 +28,10 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: "No speakable text" }, { status: 400 });
   }
 
-  // ১. যদি Vercel-এ ELEVENLABS_API_KEY সেট করা থাকে, তবে মানুষের মতো আবেগঘন ভয়েস ব্যবহার হবে
+  // ১. যদি Vercel-এ ELEVENLABS_API_KEY সেট করা থাকে, তবে বাংলা ভাষা (bn) নির্দিষ্ট করে ভয়েস তৈরি হবে
   const elevenApiKey = process.env.ELEVENLABS_API_KEY;
-  const elevenVoiceId = process.env.ELEVENLABS_VOICE_ID || "pNInz6obpgDQGcFmaJgB";
+  // Vercel-এ ELEVENLABS_VOICE_ID দিয়ে যেকোনো খাঁটি বাংলা/দক্ষিণ এশীয় ভয়েস বসানো যাবে
+  const elevenVoiceId = process.env.ELEVENLABS_VOICE_ID || "21m00Tcm4TlvDq8ikWAM";
 
   if (elevenApiKey) {
     try {
@@ -45,11 +46,12 @@ export async function GET(req: NextRequest) {
           },
           body: JSON.stringify({
             text: cleanedText.slice(0, 400),
-            model_id: "eleven_multilingual_v2",
+            model_id: "eleven_turbo_v2_5",
+            language_code: "bn",
             voice_settings: {
-              stability: 0.4,
-              similarity_boost: 0.8,
-              style: 0.65,
+              stability: 0.55,
+              similarity_boost: 0.75,
+              style: 0.25,
               use_speaker_boost: true,
             },
           }),
