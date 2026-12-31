@@ -160,11 +160,13 @@ export default function BookDetailPage() {
         setBook(data as Book);
 
         // ভিউ কাউন্টার ১ বাড়ানো (RPC)
-        supabase.rpc("increment_book_views", { book_row_id: bookId }).then(({ data: newViews }) => {
-          if (typeof newViews === "number") {
-            setBook((prev) => (prev ? { ...prev, views_count: newViews } : prev));
-          }
-        });
+        supabase
+          .rpc("increment_book_views", { book_row_id: bookId })
+          .then(({ data: newViews }) => {
+            if (typeof newViews === "number") {
+              setBook((prev) => (prev ? { ...prev, views_count: newViews } : prev));
+            }
+          });
 
         // বুকমার্ক করা আছে কিনা যাচাই করা
         const { data: userData } = await supabase.auth.getUser();
@@ -206,6 +208,31 @@ export default function BookDetailPage() {
       await navigator.clipboard.writeText(textToCopy);
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
+    } catch {
+      setError("লেখা কপি করতে সমস্যা হয়েছে।");
+    }
+  }
+
+  async function handleShare() {
+    if (!book) return;
+    const shareUrl = typeof window !== "undefined" ? window.location.href : "";
+    try {
+      if (navigator.share) {
+        await navigator.share({
+          title: book.title,
+          text: `${book.title} — ${book.author_name || "সাহিত্য জগৎ"}`,
+          url: shareUrl,
+        });
+      } else if (shareUrl) {
+        await navigator.clipboard.writeText(shareUrl);
+      }
+      setShared(true);
+      setTimeout(() => setShared(false), 2000);
+    } catch {
+      // ইউজার শেয়ার ক্যান্সেল করলে ইগনোর করবে
+    }
+  }
+
   async function handleToggleBookmark() {
     if (!book || bookmarkLoading) return;
     if (!currentUserId) {
@@ -250,7 +277,9 @@ export default function BookDetailPage() {
       );
       if (rpcError) throw rpcError;
       setBook((prev) =>
-        prev ? { ...prev, likes_count: Number(newCount ?? (prev.likes_count || 0) + 1) } : prev
+        prev
+          ? { ...prev, likes_count: Number(newCount ?? (prev.likes_count || 0) + 1) }
+          : prev
       );
       setHasLiked(true);
       try {
@@ -381,7 +410,9 @@ export default function BookDetailPage() {
           content: editContent,
         })
         .eq("id", book.id)
-        .select("id, title, author_name, category, content, cover_url, likes_count, user_id, created_at")
+        .select(
+          "id, title, author_name, category, content, cover_url, likes_count, views_count, user_id, created_at"
+        )
         .single();
 
       if (updateError) throw updateError;
@@ -427,6 +458,9 @@ export default function BookDetailPage() {
   const readingMinutes = book?.content
     ? Math.max(1, Math.ceil(book.content.trim().split(/\s+/).filter(Boolean).length / 180))
     : 1;
+
+  return (
+    <main
       style={{
         minHeight: "100vh",
         background: activeTheme.bg,
@@ -1026,7 +1060,9 @@ export default function BookDetailPage() {
               ) : (
                 <div style={{ display: "grid", gap: "0.85rem" }}>
                   {comments.map((c) => {
-                    const isCommentOwner = Boolean(currentUserId && c.user_id && currentUserId === c.user_id);
+                    const isCommentOwner = Boolean(
+                      currentUserId && c.user_id && currentUserId === c.user_id
+                    );
                     const canDeleteComment = isAuthor || isCommentOwner;
                     const isEditingThis = editingCommentId === c.id;
 
