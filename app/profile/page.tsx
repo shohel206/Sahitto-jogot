@@ -19,6 +19,7 @@ export default function ProfilePage() {
   const [userEmail, setUserEmail] = useState<string | null>(null);
   const [fullName, setFullName] = useState("");
   const [myBooks, setMyBooks] = useState<MyBook[]>([]);
+  const [bookmarkedBooks, setBookmarkedBooks] = useState<MyBook[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -48,6 +49,21 @@ export default function ProfilePage() {
         .order("created_at", { ascending: false });
 
       setMyBooks((booksData as MyBook[]) ?? []);
+
+      // ইউজারের বুকমার্ক করা (প্রিয়) লেখাগুলো লোড করা
+      const { data: bmData } = await supabase
+        .from("bookmarks")
+        .select("books(id, title, category, likes_count, created_at)")
+        .eq("user_id", user.id)
+        .order("created_at", { ascending: false });
+
+      const mappedBookmarks = (bmData ?? [])
+        .map((row: { books?: MyBook | MyBook[] | null }) =>
+          Array.isArray(row.books) ? row.books[0] : row.books
+        )
+        .filter((b): b is MyBook => Boolean(b && b.id));
+
+      setBookmarkedBooks(mappedBookmarks);
       setLoading(false);
     }
 
@@ -246,6 +262,62 @@ export default function ProfilePage() {
                     </div>
                     <span style={{ color: "#38bdf8", fontSize: "0.85rem", fontWeight: 600 }}>
                       পড়ুন / এডিট →
+                    </span>
+                  </Link>
+                ))}
+              </div>
+            )}
+          </section>
+        )}
+
+        {/* আমার প্রিয় / বুকমার্ক করা লেখাগুলো সেকশন */}
+        {!loading && (
+          <section
+            style={{
+              marginTop: "1.5rem",
+              background: "#1e293b",
+              border: "1px solid #334155",
+              borderRadius: "12px",
+              padding: "1.5rem",
+            }}
+          >
+            <h2 style={{ margin: "0 0 1rem", fontSize: "1.2rem" }}>
+              🔖 আমার প্রিয় লেখাগুলো ({bookmarkedBooks.length})
+            </h2>
+
+            {bookmarkedBooks.length === 0 ? (
+              <p style={{ margin: 0, color: "#94a3b8", fontSize: "0.92rem" }}>
+                এখনো কোনো লেখা সেভ করেননি। যেকোনো গল্পের ভেতরে «সেভ করুন» বাটনে চাপলেই এখানে জমা হবে!
+              </p>
+            ) : (
+              <div style={{ display: "grid", gap: "0.75rem" }}>
+                {bookmarkedBooks.map((book) => (
+                  <Link
+                    key={book.id}
+                    href={`/books/${book.id}`}
+                    style={{
+                      display: "flex",
+                      justifyContent: "space-between",
+                      alignItems: "center",
+                      gap: "0.75rem",
+                      padding: "0.85rem 1rem",
+                      borderRadius: "10px",
+                      background: "#0f172a",
+                      border: "1px solid #334155",
+                      textDecoration: "none",
+                      color: "#f8fafc",
+                    }}
+                  >
+                    <div>
+                      <p style={{ margin: "0 0 0.25rem", fontWeight: 600, fontSize: "0.98rem" }}>
+                        {book.title}
+                      </p>
+                      <p style={{ margin: 0, color: "#94a3b8", fontSize: "0.82rem" }}>
+                        {book.category || "গল্প"} • ❤️ {book.likes_count || 0}
+                      </p>
+                    </div>
+                    <span style={{ color: "#f59e0b", fontSize: "0.85rem", fontWeight: 600 }}>
+                      পড়ুন →
                     </span>
                   </Link>
                 ))}
