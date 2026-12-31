@@ -6,17 +6,27 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 
+interface MyBook {
+  id: string;
+  title: string;
+  category?: string | null;
+  likes_count?: number | null;
+  created_at?: string;
+}
+
 export default function ProfilePage() {
   const router = useRouter();
   const [userEmail, setUserEmail] = useState<string | null>(null);
   const [fullName, setFullName] = useState("");
+  const [myBooks, setMyBooks] = useState<MyBook[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    supabase.auth.getUser().then(({ data }) => {
+    async function loadProfileAndBooks() {
+      const { data } = await supabase.auth.getUser();
       const user = data.user;
       if (!user) {
         router.push("/auth");
@@ -29,8 +39,19 @@ export default function ProfilePage() {
         user.user_metadata?.username ||
         "";
       setFullName(String(existingName));
+
+      // লেখকের নিজের প্রকাশিত সব লেখা লোড করা
+      const { data: booksData } = await supabase
+        .from("books")
+        .select("id, title, category, likes_count, created_at")
+        .eq("user_id", user.id)
+        .order("created_at", { ascending: false });
+
+      setMyBooks((booksData as MyBook[]) ?? []);
       setLoading(false);
-    });
+    }
+
+    loadProfileAndBooks();
   }, [router]);
 
   async function handleSave(e: React.FormEvent) {
@@ -151,6 +172,86 @@ export default function ProfilePage() {
               {saving ? "সেভ হচ্ছে..." : "নাম সেভ করুন"}
             </button>
           </form>
+        )}
+
+        {/* আমার লেখাগুলো সেকশন */}
+        {!loading && (
+          <section
+            style={{
+              marginTop: "1.5rem",
+              background: "#1e293b",
+              border: "1px solid #334155",
+              borderRadius: "12px",
+              padding: "1.5rem",
+            }}
+          >
+            <div
+              style={{
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+                gap: "0.75rem",
+                marginBottom: "1rem",
+              }}
+            >
+              <h2 style={{ margin: 0, fontSize: "1.2rem" }}>
+                আমার লেখাগুলো ({myBooks.length})
+              </h2>
+              <Link
+                href="/write"
+                style={{
+                  padding: "0.4rem 0.8rem",
+                  borderRadius: "8px",
+                  background: "#22c55e",
+                  color: "#052e16",
+                  textDecoration: "none",
+                  fontWeight: 700,
+                  fontSize: "0.85rem",
+                }}
+              >
+                + নতুন লেখা
+              </Link>
+            </div>
+
+            {myBooks.length === 0 ? (
+              <p style={{ margin: 0, color: "#94a3b8", fontSize: "0.92rem" }}>
+                আপনি এখনো কোনো লেখা প্রকাশ করেননি।
+              </p>
+            ) : (
+              <div style={{ display: "grid", gap: "0.75rem" }}>
+                {myBooks.map((book) => (
+                  <Link
+                    key={book.id}
+                    href={`/books/${book.id}`}
+                    style={{
+                      display: "flex",
+                      justifyContent: "space-between",
+                      alignItems: "center",
+                      gap: "0.75rem",
+                      padding: "0.85rem 1rem",
+                      borderRadius: "10px",
+                      background: "#0f172a",
+                      border: "1px solid #334155",
+                      textDecoration: "none",
+                      color: "#f8fafc",
+                    }}
+                  >
+                    <div>
+                      <p style={{ margin: "0 0 0.25rem", fontWeight: 600, fontSize: "0.98rem" }}>
+                        {book.title}
+                      </p>
+                      <p style={{ margin: 0, color: "#94a3b8", fontSize: "0.82rem" }}>
+                        {book.category || "গল্প"} • ❤️ {book.likes_count || 0}
+                      </p>
+                    </div>
+                    <span style={{ color: "#38bdf8", fontSize: "0.85rem", fontWeight: 600 }}>
+                      পড়ুন / এডিট →
+                    </span>
+                  </Link>
+                ))}
+              </div>
+            )}
+          </section>
         )}
       </div>
     </main>
