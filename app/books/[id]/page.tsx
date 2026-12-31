@@ -298,12 +298,59 @@ export default function BookDetailPage() {
   }
 
   function handleToggleSpeech() {
-    if (!book?.content || typeof window === "undefined" || !("speechSynthesis" in window)) return;
+    if (!book?.content) return;
+    if (typeof window === "undefined" || !("speechSynthesis" in window)) {
+      setError("আপনার ব্রাউজার ভয়েস রিডিং সাপোর্ট করে না।");
+      return;
+    }
+
+    const synth = window.speechSynthesis;
     if (isSpeaking) {
-      window.speechSynthesis.cancel();
+      synth.cancel();
       setIsSpeaking(false);
       return;
     }
+
+    setError(null);
+    synth.cancel();
+
+    const voices = synth.getVoices();
+    const bnVoice =
+      voices.find((v) => v.lang.toLowerCase().includes("bn-bd")) ||
+      voices.find((v) => v.lang.toLowerCase().includes("bn-in")) ||
+      voices.find((v) => v.lang.toLowerCase().startsWith("bn"));
+
+    const fullText = `${book.title}। ${book.content}`;
+    // অনেক বড় লেখা একসাথে দিলে ব্রাউজার আটকে যায়, তাই ছোট অংশে ভাগ করা
+    const chunks = fullText.match(/[^।.!?\n]{1,180}[।.!?\n]?/g) || [fullText];
+
+    setIsSpeaking(true);
+    let idx = 0;
+
+    const speakNext = () => {
+      if (idx >= chunks.length) {
+        setIsSpeaking(false);
+        return;
+      }
+      const chunk = chunks[idx++].trim();
+      if (!chunk) {
+        speakNext();
+        return;
+      }
+      const utter = new SpeechSynthesisUtterance(chunk);
+      utter.lang = bnVoice?.lang || "bn-BD";
+      if (bnVoice) utter.voice = bnVoice;
+      utter.rate = 0.95;
+      utter.onend = () => speakNext();
+      utter.onerror = () => {
+        setIsSpeaking(false);
+        setError("ভয়েস রিডিং চালু করা যায়নি। আপনার ডিভাইসে বাংলা ভয়েস/TTS চালু আছে কি না দেখুন।");
+      };
+      synth.speak(utter);
+    };
+
+    speakNext();
+  }
     window.speechSynthesis.cancel();
     const utter = new SpeechSynthesisUtterance(`${book.title}. ${book.content}`);
     utter.lang = "bn-BD";
