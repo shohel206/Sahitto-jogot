@@ -67,8 +67,27 @@ export async function GET(req: NextRequest) {
           },
         });
       }
-    } catch {
-      // ElevenLabs ব্যর্থ হলে নিচের ফ্রি TTS-এ ফলব্যাক করবে
+
+      // ElevenLabs ব্যর্থ হলে আসল কারণটি দেখতে debug=1 প্যারামিটার থাকলে সেটি দেখাবে
+      const errBody = await elevenRes.text().catch(() => "unknown");
+      if (req.nextUrl.searchParams.get("debug") === "1") {
+        return NextResponse.json(
+          {
+            error: "ElevenLabs failed",
+            status: elevenRes.status,
+            voiceId: elevenVoiceId,
+            details: errBody,
+          },
+          { status: 500 }
+        );
+      }
+    } catch (err) {
+      if (req.nextUrl.searchParams.get("debug") === "1") {
+        return NextResponse.json(
+          { error: "ElevenLabs exception", details: String(err) },
+          { status: 500 }
+        );
+      }
     }
   }
 
