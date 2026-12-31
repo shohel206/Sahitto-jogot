@@ -135,7 +135,8 @@ export default function MessagesInboxPage() {
           });
 
           if (isMounted) {
-          setConversations(items);
+            setConversations(items);
+          }
         }
 
         const nextChannel = supabase
@@ -291,9 +292,8 @@ export default function MessagesInboxPage() {
         ) : (
           <div style={{ display: "grid", gap: "0.7rem" }}>
             {conversations.map((item) => (
-              <Link
+              <div
                 key={item.partnerId}
-                href={`/messages/${item.partnerId}`}
                 style={{
                   display: "flex",
                   alignItems: "center",
@@ -302,43 +302,56 @@ export default function MessagesInboxPage() {
                   borderRadius: "12px",
                   background: "#1e293b",
                   border: "1px solid #334155",
-                  textDecoration: "none",
                   color: "#f8fafc",
                 }}
               >
-                {item.partnerAvatar ? (
-                  <img
-                    src={item.partnerAvatar}
-                    alt={item.partnerName}
-                    style={{
-                      width: "46px",
-                      height: "46px",
-                      borderRadius: "999px",
-                      objectFit: "cover",
-                      border: "2px solid #38bdf8",
-                    }}
-                  />
-                ) : (
-                  <div
-                    style={{
-                      width: "46px",
-                      height: "46px",
-                      borderRadius: "999px",
-                      background: "#0f172a",
-                      border: "2px solid #38bdf8",
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "center",
-                      color: "#38bdf8",
-                      fontWeight: 700,
-                      fontSize: "1.1rem",
-                    }}
-                  >
-                    {item.partnerName.charAt(0)}
-                  </div>
-                )}
+                <Link
+                  href={`/author/${item.partnerId}`}
+                  title="লেখকের প্রোফাইল দেখুন"
+                  style={{ display: "inline-flex", flexShrink: 0 }}
+                >
+                  {item.partnerAvatar ? (
+                    <img
+                      src={item.partnerAvatar}
+                      alt={item.partnerName}
+                      style={{
+                        width: "46px",
+                        height: "46px",
+                        borderRadius: "999px",
+                        objectFit: "cover",
+                        border: "2px solid #38bdf8",
+                      }}
+                    />
+                  ) : (
+                    <div
+                      style={{
+                        width: "46px",
+                        height: "46px",
+                        borderRadius: "999px",
+                        background: "#0f172a",
+                        border: "2px solid #38bdf8",
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        color: "#38bdf8",
+                        fontWeight: 700,
+                        fontSize: "1.1rem",
+                      }}
+                    >
+                      {item.partnerName.charAt(0)}
+                    </div>
+                  )}
+                </Link>
 
-                <div style={{ flex: 1, minWidth: 0 }}>
+                <Link
+                  href={`/messages/${item.partnerId}`}
+                  style={{
+                    flex: 1,
+                    minWidth: 0,
+                    textDecoration: "none",
+                    color: "#f8fafc",
+                  }}
+                >
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.5rem" }}>
                     <div style={{ fontWeight: 700, fontSize: "1rem" }}>{item.partnerName}</div>
                     <span style={{ color: "#94a3b8", fontSize: "0.75rem", flexShrink: 0 }}>
@@ -359,30 +372,54 @@ export default function MessagesInboxPage() {
                     {item.lastSentByMe ? (item.lastSeenByPartner ? "✓✓ " : "✓ ") : ""}
                     {item.lastMessage}
                   </div>
-                </div>
+                </Link>
 
-                {item.unreadCount > 0 ? (
-                  <span
+                <div style={{ display: "flex", alignItems: "center", gap: "0.55rem", flexShrink: 0 }}>
+                  <Link
+                    href={`/author/${item.partnerId}`}
                     style={{
-                      minWidth: "22px",
-                      height: "22px",
-                      padding: "0 6px",
-                      borderRadius: "999px",
-                      background: "#38bdf8",
-                      color: "#0f172a",
+                      padding: "0.3rem 0.6rem",
+                      borderRadius: "8px",
+                      border: "1px solid #334155",
+                      background: "#0f172a",
+                      color: "#94a3b8",
                       fontSize: "0.78rem",
-                      fontWeight: 700,
-                      display: "inline-flex",
-                      alignItems: "center",
-                      justifyContent: "center",
+                      textDecoration: "none",
                     }}
                   >
-                    {item.unreadCount}
-                  </span>
-                ) : (
-                  <span style={{ color: "#38bdf8", fontSize: "0.85rem" }}>খুলুন →</span>
-                )}
-              </Link>
+                    প্রোফাইল
+                  </Link>
+
+                  {item.unreadCount > 0 ? (
+                    <Link
+                      href={`/messages/${item.partnerId}`}
+                      style={{
+                        minWidth: "22px",
+                        height: "22px",
+                        padding: "0 6px",
+                        borderRadius: "999px",
+                        background: "#38bdf8",
+                        color: "#0f172a",
+                        fontSize: "0.78rem",
+                        fontWeight: 700,
+                        display: "inline-flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        textDecoration: "none",
+                      }}
+                    >
+                      {item.unreadCount}
+                    </Link>
+                  ) : (
+                    <Link
+                      href={`/messages/${item.partnerId}`}
+                      style={{ color: "#38bdf8", fontSize: "0.85rem", textDecoration: "none" }}
+                    >
+                      খুলুন →
+                    </Link>
+                  )}
+                </div>
+              </div>
             ))}
           </div>
         )}
