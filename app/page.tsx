@@ -15,10 +15,16 @@ interface Book {
   created_at?: string;
 }
 
+const PAGE_SIZE = 12;
+
 export default function HomePage() {
   const [userEmail, setUserEmail] = useState<string | null>(null);
   const [books, setBooks] = useState<Book[]>([]);
+  const [searchQuery, setSearchQuery] = useState("");
   const [loadingBooks, setLoadingBooks] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [hasMore, setHasMore] = useState(false);
+  const [page, setPage] = useState(0);
   const [booksError, setBooksError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -30,35 +36,67 @@ export default function HomePage() {
       setUserEmail(session?.user?.email ?? null);
     });
 
-    // Supabase থেকে প্রকাশিত বই ও গল্প লোড করা
-    async function fetchBooks() {
-      setLoadingBooks(true);
-      setBooksError(null);
-      try {
-        const { data, error } = await supabase
-          .from("books")
-          .select("id, title, author_name, content, cover_url, created_at")
-          .order("created_at", { ascending: false });
-
-        if (error) throw error;
-        setBooks((data as Book[]) ?? []);
-      } catch (err: unknown) {
-        const message =
-          err && typeof err === "object" && "message" in err
-            ? String((err as { message: unknown }).message)
-            : "লেখাগুলো লোড করতে সমস্যা হয়েছে।";
-        setBooksError(message);
-      } finally {
-        setLoadingBooks(false);
-      }
-    }
-
-    fetchBooks();
-
     return () => {
       listener.subscription.unsubscribe();
     };
   }, []);
+
+  async function fetchBooks(pageIndex: number, query: string, append: boolean) {
+    if (append) {
+      setLoadingMore(true);
+    } else {
+      setLoadingBooks(true);
+    }
+    setBooksError(null);
+
+    try {
+      const from = pageIndex * PAGE_SIZE;
+      const to = from + PAGE_SIZE - 1;
+
+      let dbQuery = supabase
+        .from("books")
+        .select("id, title, author_name, content, cover_url, created_at")
+        .order("created_at", { ascending: false })
+        .range(from, to);
+
+      const trimmed = query.trim();
+      if (trimmed) {
+        dbQuery = dbQuery.or(
+          `title.ilike.%${trimmed}%,author_name.ilike.%${trimmed}%`
+        );
+      }
+
+      const { data, error } = await dbQuery;
+      if (error) throw error;
+
+      const fetched = (data as Book[]) ?? [];
+      setBooks((prev) => (append ? [...prev, ...fetched] : fetched));
+      setHasMore(fetched.length === PAGE_SIZE);
+      setPage(pageIndex);
+    } catch (err: unknown) {
+      const message =
+        err && typeof err === "object" && "message" in err
+          ? String((err as { message: unknown }).message)
+          : "লেখাগুলো লোড করতে সমস্যা হয়েছে।";
+      setBooksError(message);
+    } finally {
+      setLoadingBooks(false);
+      setLoadingMore(false);
+    }
+  }
+
+  // সার্চ বা প্রথম লোডের জন্য
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      fetchBooks(0, searchQuery, false);
+    }, 300);
+
+    return () => clearTimeout(timer);
+  }, [searchQuery]);
+
+  function handleLoadMore() {
+    fetchBooks(page + 1, searchQuery, true);
+  }
 
   async function handleSignOut() {
     await supabase.auth.signOut();
@@ -161,9 +199,38 @@ export default function HomePage() {
               background: "#1e293b",
             }}
           >
-            <h2 style={{ margin: "0 0 1rem", fontSize: "1.15rem" }}>
-              প্রকাশিত বই ও গল্প
-            </h2>
+            <div
+              style={{
+                display: "flex",
+                flexWrap: "wrap",
+                gap: "0.75rem",
+                justifyContent: "space-between",
+                alignItems: "center",
+                marginBottom: "1rem",
+              }}
+            >
+              <h2 style={{ margin: 0, fontSize: "1.15rem" }}>
+                প্রকাশিত বই ও গল্প
+              </h2>
+
+              <input
+                type="search"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="শিরোনাম বা লেখকের নাম খুঁজুন..."
+                style={{
+                  padding: "0.5rem 0.85rem",
+                  borderRadius: "8px",
+                  border: "1px solid #475569",
+                  background: "#0f172a",
+                  color: "#f8fafc",
+                  fontSize: "0.9rem",
+                  minWidth: "220px",
+                  flex: "1 1 220px",
+                  maxWidth: "320px",
+                }}
+              />
+            </div>
 
             {loadingBooks ? (
               <p style={{ margin: 0, color: "#94a3b8", fontSize: "0.95rem" }}>
@@ -175,89 +242,115 @@ export default function HomePage() {
               </p>
             ) : books.length === 0 ? (
               <p style={{ margin: 0, color: "#94a3b8", fontSize: "0.95rem" }}>
-                এখনো কোনো লেখা প্রকাশিত হয়নি। প্রথম লেখাটি প্রকাশ করুন!
+                {searchQuery.trim()
+                  ? "এই নামে কোনো লেখা পাওয়া যায়নি।"
+                  : "এখনো কোনো লেখা প্রকাশিত হয়নি। প্রথম লেখাটি প্রকাশ করুন!"}
               </p>
             ) : (
-              <div
-                style={{
-                  display: "grid",
-                  gridTemplateColumns: "repeat(auto-fill, minmax(220px, 1fr))",
-                  gap: "1rem",
-                }}
-              >
-                {books.map((book) => (
-                  <Link
-                    key={book.id}
-                    href={`/books/${book.id}`}
-                    style={{ textDecoration: "none", color: "inherit", display: "flex" }}
-                  >
-                    <article
+              <>
+                <div
+                  style={{
+                    display: "grid",
+                    gridTemplateColumns: "repeat(auto-fill, minmax(220px, 1fr))",
+                    gap: "1rem",
+                  }}
+                >
+                  {books.map((book) => (
+                    <Link
+                      key={book.id}
+                      href={`/books/${book.id}`}
+                      style={{ textDecoration: "none", color: "inherit", display: "flex" }}
+                    >
+                      <article
+                        style={{
+                          background: "#0f172a",
+                          border: "1px solid #334155",
+                          borderRadius: "10px",
+                          overflow: "hidden",
+                          display: "flex",
+                          flexDirection: "column",
+                          width: "100%",
+                          cursor: "pointer",
+                        }}
+                      >
+                        {book.cover_url ? (
+                          <img
+                            src={book.cover_url}
+                            alt={book.title}
+                            style={{
+                              width: "100%",
+                              height: "150px",
+                              objectFit: "cover",
+                              display: "block",
+                            }}
+                          />
+                        ) : (
+                          <div
+                            style={{
+                              width: "100%",
+                              height: "150px",
+                              background: "linear-gradient(135deg, #1e293b, #334155)",
+                              display: "flex",
+                              alignItems: "center",
+                              justifyContent: "center",
+                              color: "#38bdf8",
+                              fontSize: "2.2rem",
+                              fontWeight: 700,
+                            }}
+                          >
+                            {book.title ? book.title.charAt(0) : "স"}
+                          </div>
+                        )}
+
+                        <div style={{ padding: "0.9rem", flex: 1 }}>
+                          <h3 style={{ margin: "0 0 0.35rem", fontSize: "1.05rem", color: "#f8fafc" }}>
+                            {book.title}
+                          </h3>
+                          <p style={{ margin: "0 0 0.6rem", fontSize: "0.85rem", color: "#38bdf8" }}>
+                            লেখক: {book.author_name || "অজানা লেখক"}
+                          </p>
+                          <p
+                            style={{
+                              margin: 0,
+                              fontSize: "0.88rem",
+                              color: "#94a3b8",
+                              lineHeight: 1.5,
+                              display: "-webkit-box",
+                              WebkitLineClamp: 3,
+                              WebkitBoxOrient: "vertical",
+                              overflow: "hidden",
+                            }}
+                          >
+                            {book.content}
+                          </p>
+                        </div>
+                      </article>
+                    </Link>
+                  ))}
+                </div>
+
+                {hasMore && (
+                  <div style={{ textAlign: "center", marginTop: "1.5rem" }}>
+                    <button
+                      type="button"
+                      onClick={handleLoadMore}
+                      disabled={loadingMore}
                       style={{
-                        background: "#0f172a",
-                        border: "1px solid #334155",
-                        borderRadius: "10px",
-                        overflow: "hidden",
-                        display: "flex",
-                        flexDirection: "column",
-                        width: "100%",
-                        cursor: "pointer",
+                        padding: "0.65rem 1.5rem",
+                        borderRadius: "8px",
+                        border: "1px solid #38bdf8",
+                        background: "transparent",
+                        color: "#38bdf8",
+                        cursor: loadingMore ? "not-allowed" : "pointer",
+                        fontSize: "0.92rem",
+                        fontWeight: 600,
                       }}
                     >
-                      {book.cover_url ? (
-                        <img
-                          src={book.cover_url}
-                          alt={book.title}
-                          style={{
-                            width: "100%",
-                            height: "150px",
-                            objectFit: "cover",
-                            display: "block",
-                          }}
-                        />
-                      ) : (
-                        <div
-                          style={{
-                            width: "100%",
-                            height: "150px",
-                            background: "linear-gradient(135deg, #1e293b, #334155)",
-                            display: "flex",
-                            alignItems: "center",
-                            justifyContent: "center",
-                            color: "#38bdf8",
-                            fontSize: "2.2rem",
-                            fontWeight: 700,
-                          }}
-                        >
-                          {book.title ? book.title.charAt(0) : "স"}
-                        </div>
-                      )}
-
-                      <div style={{ padding: "0.9rem", flex: 1 }}>
-                        <h3 style={{ margin: "0 0 0.35rem", fontSize: "1.05rem", color: "#f8fafc" }}>
-                          {book.title}
-                        </h3>
-                        <p style={{ margin: "0 0 0.6rem", fontSize: "0.85rem", color: "#38bdf8" }}>
-                          লেখক: {book.author_name || "অজানা লেখক"}
-                        </p>
-                        <p
-                          style={{
-                            margin: 0,
-                            fontSize: "0.88rem",
-                            color: "#94a3b8",
-                            lineHeight: 1.5,
-                            display: "-webkit-box",
-                            WebkitLineClamp: 3,
-                            WebkitBoxOrient: "vertical",
-                            overflow: "hidden",
-                          }}
-                        >
-                          {book.content}
-                        </p>
-                      </div>
-                    </article>
-                  </Link>
-                ))}
-              </div>
+                      {loadingMore ? "লোড হচ্ছে..." : "আরও লেখা দেখুন"}
+                    </button>
+                  </div>
+                )}
+              </>
             )}
           </div>
         </section>
