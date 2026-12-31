@@ -32,6 +32,12 @@ content: string;
 created_at?: string;
 };
 ​type ThemeKey = "dark" | "light" | "sepia";
+​const VOICE_OPTIONS = [
+{ label: "পুরুষ কণ্ঠ (প্রদীপ)", value: "bn-BD-PradeepNeural" },
+{ label: "নারী কণ্ঠ (নবনীতা)", value: "bn-BD-NabanitaNeural" },
+{ label: "ভারতীয় নারী (তানিশা)", value: "bn-IN-TanishaaNeural" },
+{ label: "ভারতীয় পুরুষ (ভাস্কর)", value: "bn-IN-BashkarNeural" },
+];
 ​const THEMES: Record<
 ThemeKey,
 {
@@ -85,6 +91,7 @@ const [loading, setLoading] = useState(true);
 const [errorMsg, setErrorMsg] = useState<string | null>(null);
 ​const [theme, setTheme] = useState<ThemeKey>("dark");
 const [fontSize, setFontSize] = useState<number>(18);
+const [scrollProgress, setScrollProgress] = useState<number>(0);
 const activeTheme = THEMES[theme];
 ​const [currentUserId, setCurrentUserId] = useState<string | null>(null);
 const [currentUserName, setCurrentUserName] = useState<string>("");
@@ -93,8 +100,9 @@ const [likeCount, setLikeCount] = useState<number>(0);
 const [isLiked, setIsLiked] = useState<boolean>(false);
 const [isBookmarked, setIsBookmarked] = useState<boolean>(false);
 const [shareCopied, setShareCopied] = useState<boolean>(false);
-​// অডিও প্লেয়ার স্টেট
+​// অডিও প্লেয়ার স্টেট ও ভয়েস সিলেক্টর
 const audioRef = useRef<HTMLAudioElement | null>(null);
+const [selectedVoice, setSelectedVoice] = useState<string>("bn-BD-PradeepNeural");
 const [isPlaying, setIsPlaying] = useState(false);
 const [audioLoading, setAudioLoading] = useState(false);
 ​// কমেন্ট ও রিপ্লাই স্টেট
@@ -111,6 +119,20 @@ const [editingReplyText, setEditingReplyText] = useState("");
 const [confirmDeleteReplyId, setConfirmDeleteReplyId] = useState<string | null>(null);
 const [openReplies, setOpenReplies] = useState<Record<string, boolean>>({});
 ​const [confirmDeleteBook, setConfirmDeleteBook] = useState(false);
+​// স্ক্রল প্রগ্রেস বার হিসাব করা
+useEffect(() => {
+function handleScroll() {
+const totalHeight = document.documentElement.scrollHeight - window.innerHeight;
+if (totalHeight <= 0) {
+setScrollProgress(0);
+return;
+}
+const progress = (window.scrollY / totalHeight) * 100;
+setScrollProgress(Math.min(100, Math.max(0, progress)));
+}
+window.addEventListener("scroll", handleScroll, { passive: true });
+return () => window.removeEventListener("scroll", handleScroll);
+}, []);
 ​async function loadCurrentUser() {
 const {
 data: { user },
@@ -166,8 +188,7 @@ setLoading(false);
 return;
 }
 ​setBook(bookData as Book);
-​// লাইক লোড করা
-try {
+​try {
 const { count } = await supabase
 .from("book_likes")
 .select("*", { count: "exact", head: true })
@@ -190,10 +211,9 @@ setIsLiked(Boolean(myLike));
 setIsBookmarked(Boolean(myBookmark));
 }
 } catch {
-// টেবিল এখনো তৈরি না হলে চুপচাপ ignore করবে
+// ignore if tables don't exist yet
 }
-​// কমেন্ট লোড করা
-const { data: commentsData } = await supabase
+​const { data: commentsData } = await supabase
 .from("comments")
 .select("*")
 .eq("book_id", bookId)
@@ -234,6 +254,14 @@ audioRef.current = null;
 }
 };
 }, [bookId]);
+​function handleVoiceChange(newVoice: string) {
+setSelectedVoice(newVoice);
+if (audioRef.current) {
+audioRef.current.pause();
+audioRef.current = null;
+setIsPlaying(false);
+}
+}
 ​async function handleToggleLike() {
 if (!currentUserId) {
 alert("লাইক দিতে অনুগ্রহ করে লগইন করুন।");
@@ -308,7 +336,7 @@ return;
 setAudioLoading(true);
 try {
 const textToRead = ${book.title}। ${book.content}.slice(0, 750);
-const url = /api/tts?text=${encodeURIComponent(textToRead)};
+const url = /api/tts?text=${encodeURIComponent(textToRead)}&voice=${encodeURIComponent(selectedVoice)};
 const audio = new Audio(url);
 audioRef.current = audio;
 audio.onended = () => setIsPlaying(false);
@@ -442,6 +470,7 @@ router.push("/");
 ​const wordCount = book?.content
 ? book.content.trim().split(/\s+/).filter(Boolean).length
 : 0;
+const readingTimeMinutes = Math.max(1, Math.ceil(wordCount / 180));
 const isBookOwner = Boolean(
 currentUserId && book?.author_id && book.author_id === currentUserId
 );
@@ -495,7 +524,20 @@ fontFamily: "system-ui, -apple-system, sans-serif",
 paddingBottom: "3rem",
 }}
 >
-<header
+{/* স্ক্রল প্রগ্রেস বার */}
+<div
+style={{
+position: "fixed",
+top: 0,
+left: 0,
+width: ${scrollProgress}%,
+height: "3px",
+background: activeTheme.accent,
+zIndex: 50,
+transition: "width 0.1s ease-out",
+}}
+/>
+​<header
 style={{
 position: "sticky",
 top: 0,
@@ -600,10 +642,31 @@ marginBottom: "1rem",
 <div style={{ fontSize: "0.85rem", color: activeTheme.muted }}>
 <span>লেখক: {book.author_name || "অজানা লেখক"}</span>
 {wordCount > 0 && <span> • {wordCount} শব্দ</span>}
+{wordCount > 0 && <span> • পড়তে সময় ~{readingTimeMinutes} মিনিট</span>}
 </div>
 </div>
 ​<div style={{ display: "flex", gap: "0.5rem", alignItems: "center", flexWrap: "wrap" }}>
-<button
+<select
+value={selectedVoice}
+onChange={(e) => handleVoiceChange(e.target.value)}
+aria-label="কণ্ঠ নির্বাচন করুন"
+style={{
+padding: "0.4rem 0.6rem",
+borderRadius: "8px",
+border: 1px solid ${activeTheme.border},
+background: activeTheme.inputBg,
+color: activeTheme.text,
+fontSize: "0.8rem",
+cursor: "pointer",
+}}
+>
+{VOICE_OPTIONS.map((v) => (
+<option key={v.value} value={v.value}>
+{v.label}
+</option>
+))}
+</select>
+​<button
 type="button"
 onClick={handleToggleAudio}
 disabled={audioLoading}
