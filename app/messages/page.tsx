@@ -12,6 +12,7 @@ interface RawMessage {
   receiver_id: string;
   content: string;
   created_at: string;
+  read_at?: string | null;
 }
 
 interface ConversationItem {
@@ -20,6 +21,22 @@ interface ConversationItem {
   partnerAvatar: string | null;
   lastMessage: string;
   lastTime: string;
+  unreadCount: number;
+  lastSentByMe: boolean;
+  lastSeenByPartner: boolean;
+}
+
+function formatBanglaDateTime(iso: string): string {
+  try {
+    return new Date(iso).toLocaleString("bn-BD", {
+      day: "numeric",
+      month: "short",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+  } catch {
+    return "";
+  }
 }
 
 export default function MessagesInboxPage() {
@@ -29,6 +46,9 @@ export default function MessagesInboxPage() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    let channel: ReturnType<typeof supabase.channel> | null = null;
+    let isMounted = true;
+
     async function loadInbox() {
       setLoading(true);
       setError(null);
@@ -43,7 +63,7 @@ export default function MessagesInboxPage() {
 
         const { data: msgs, error: msgError } = await supabase
           .from("messages")
-          .select("id, sender_id, receiver_id, content, created_at")
+          .select("id, sender_id, receiver_id, content, created_at, read_at")
           .or(`sender_id.eq.${me.id},receiver_id.eq.${me.id}`)
           .order("created_at", { ascending: false });
 
@@ -53,17 +73,21 @@ export default function MessagesInboxPage() {
 
         const list = (msgs as RawMessage[]) ?? [];
         const latestByPartner = new Map<string, RawMessage>();
+        const unreadByPartner = new Map<string, number>();
 
         for (const msg of list) {
           const partnerId = msg.sender_id === me.id ? msg.receiver_id : msg.sender_id;
           if (!latestByPartner.has(partnerId)) {
             latestByPartner.set(partnerId, msg);
           }
+          if (msg.receiver_id === me.id && !msg.read_at) {
+            unreadByPartner.set(partnerId, (unreadByPartner.get(partnerId) ?? 0) + 1);
+          }
         }
 
         const partnerIds = Array.from(latestByPartner.keys());
         if (partnerIds.length === 0) {
-          setConversations([]);
+          if (isMounted) setConversations([]);
           return;
         }
 
@@ -108,18 +132,132 @@ export default function MessagesInboxPage() {
             partnerAvatar: avatarMap.get(partnerId) ?? null,
             lastMessage: lastMsg.content,
             lastTime: lastMsg.created_at,
+            unreadCount: unreadByPartner.get(partnerId) ?? 0,
+            lastSentByMe: lastMsg.sender_id === me.id,
+            lastSeenByPartner: Boolean(lastMsg.read_at),
           };
         });
 
-        setConversations(items);
+        if (isMounted) {
+          setConversations(items);
+        }
+
+        channel = supabase
+          .channel(`inbox-${me.id}`)
+          .on(
+            "postgres_changes",
+            { event: "INSERT", schema: "public", table: "messages" },
+            async (payload) => {
+              const row = payload.new as RawMessage;
+              if (row.sender_id !== me.id && row.receiver_id !== me.id) {
+                return;
+              }
+
+              const partnerId = row.sender_id === me.id ? row.receiver_id : row.sender_id;
+              const isIncomingUnread = row.receiver_id === me.id && !row.read_at;
+
+              setConversations((prev) => {
+                const existing = prev.find((c) => c.partnerId === partnerId);
+                const updated: ConversationItem = {
+                  partnerId,
+                  partnerName: existing?.partnerName || "লেখক",
+                  partnerAvatar: existing?.partnerAvatar ?? null,
+                  lastMessage: row.content,
+                  lastTime: row.created_at,
+                  unreadCount: (existing?.unreadCount ?? 0) + (isIncomingUnread ? 1 : 0),
+                  lastSentByMe: row.sender_id === me.id,
+                  lastSeenByPartner: Boolean(row.read_at),
+                };
+                const rest = prev.filter((c) => c.partnerId !== partnerId);
+                return [updated, ...rest];
+              });
+
+              const { data: prof } = await supabase
+                .from("profiles")
+                .select("full_name, display_name, avatar_url")
+                .eq("id", partnerId)
+                .maybeSingle();
+
+              let resolvedName = (prof?.full_name || prof?.display_name || "").trim();
+              if (!resolvedName || resolvedName === "পাঠক/লেখক") {
+                const { data: commentProf } = await supabase
+                  .from("comments")
+                  .select("author_name")
+                  .eq("user_id", partnerId)
+                  .not("author_name", "is", null)
+                  .order("created_at", { ascending: false })
+                  .limit(1)
+                  .maybeSingle();
+                const cName = (commentProf?.author_name || "").trim();
+                if (cName && cName !== "পাঠক") {
+                  resolvedName = cName;
+                }
+              }
+
+              if (isMounted) {
+                setConversations((prev) =>
+                  prev.map((c) =>
+                    c.partnerId === partnerId
+                      ? {
+                          ...c,
+                          partnerName: resolvedName || c.partnerName,
+                          partnerAvatar: prof?.avatar_url ?? c.partnerAvatar,
+                        }
+                      : c
+                  )
+                );
+              }
+            }
+          )
+          .on(
+            "postgres_changes",
+            { event: "UPDATE", schema: "public", table: "messages" },
+            (payload) => {
+              const row = payload.new as RawMessage;
+              if (row.sender_id !== me.id && row.receiver_id !== me.id) {
+                return;
+              }
+              const partnerId = row.sender_id === me.id ? row.receiver_id : row.sender_id;
+
+              if (isMounted) {
+                setConversations((prev) =>
+                  prev.map((c) => {
+                    if (c.partnerId !== partnerId) return c;
+                    const clearedUnread = row.receiver_id === me.id && row.read_at ? 0 : c.unreadCount;
+                    const seenByPartner =
+                      c.lastTime === row.created_at && c.lastSentByMe
+                        ? Boolean(row.read_at)
+                        : c.lastSeenByPartner;
+                    return {
+                      ...c,
+                      unreadCount: clearedUnread,
+                      lastSeenByPartner: seenByPartner,
+                    };
+                  })
+                );
+              }
+            }
+          )
+          .subscribe();
       } catch (err: unknown) {
-        setError(err instanceof Error ? err.message : "ইনবক্স লোড করতে সমস্যা হয়েছে।");
+        if (isMounted) {
+          setError(err instanceof Error ? err.message : "ইনবক্স লোড করতে সমস্যা হয়েছে।");
+        }
       } finally {
-        setLoading(false);
+        if (isMounted) {
+          setLoading(false);
+        }
       }
     }
 
     loadInbox();
+
+    return () => {
+      isMounted = false;
+      if (channel) {
+        supabase.removeChannel(channel);
+      }
+    };
   }, [router]);
 
   return (
@@ -203,10 +341,16 @@ export default function MessagesInboxPage() {
                 )}
 
                 <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ fontWeight: 700, fontSize: "1rem" }}>{item.partnerName}</div>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.5rem" }}>
+                    <div style={{ fontWeight: 700, fontSize: "1rem" }}>{item.partnerName}</div>
+                    <span style={{ color: "#94a3b8", fontSize: "0.75rem", flexShrink: 0 }}>
+                      {formatBanglaDateTime(item.lastTime)}
+                    </span>
+                  </div>
                   <div
                     style={{
-                      color: "#94a3b8",
+                      color: item.unreadCount > 0 ? "#f8fafc" : "#94a3b8",
+                      fontWeight: item.unreadCount > 0 ? 700 : 400,
                       fontSize: "0.88rem",
                       whiteSpace: "nowrap",
                       overflow: "hidden",
@@ -214,11 +358,32 @@ export default function MessagesInboxPage() {
                       marginTop: "0.15rem",
                     }}
                   >
+                    {item.lastSentByMe ? (item.lastSeenByPartner ? "✓✓ " : "✓ ") : ""}
                     {item.lastMessage}
                   </div>
                 </div>
 
-                <span style={{ color: "#38bdf8", fontSize: "0.85rem" }}>খুলুন →</span>
+                {item.unreadCount > 0 ? (
+                  <span
+                    style={{
+                      minWidth: "22px",
+                      height: "22px",
+                      padding: "0 6px",
+                      borderRadius: "999px",
+                      background: "#38bdf8",
+                      color: "#0f172a",
+                      fontSize: "0.78rem",
+                      fontWeight: 700,
+                      display: "inline-flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                    }}
+                  >
+                    {item.unreadCount}
+                  </span>
+                ) : (
+                  <span style={{ color: "#38bdf8", fontSize: "0.85rem" }}>খুলুন →</span>
+                )}
               </Link>
             ))}
           </div>
