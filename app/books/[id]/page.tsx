@@ -437,12 +437,19 @@ export default function BookDetailPage() {
           audio.onerror = () => {
             URL.revokeObjectURL(url);
             audioRef.current = null;
-            setSpeechStatus("অডিও প্লে করা যায়নি — ব্রাউজার ভয়েস চেষ্টা হচ্ছে");
+            setSpeechStatus("MP3 প্লে হয়নি — ব্রাউজার ভয়েস চেষ্টা হচ্ছে");
             speakWithBrowserFallback(fullText);
           };
 
-          await audio.play();
-          return;
+          try {
+            await audio.play();
+            return;
+          } catch (playErr) {
+            URL.revokeObjectURL(url);
+            audioRef.current = null;
+            const msg = playErr instanceof Error ? playErr.message : "Autoplay/Audio blocked";
+            setSpeechStatus(`অডিও প্লে ব্লকড (${msg}) — ব্রাউজার ভয়েস চেষ্টা হচ্ছে`);
+          }
         }
       } else {
         const errJson = await res.json().catch(() => null);
