@@ -14,6 +14,12 @@ interface MyBook {
   created_at?: string;
 }
 
+interface FollowPerson {
+  id: string;
+  name: string;
+  avatar_url?: string | null;
+}
+
 export default function ProfilePage() {
   const router = useRouter();
   const [userId, setUserId] = useState<string | null>(null);
@@ -26,8 +32,14 @@ export default function ProfilePage() {
   const [myBooks, setMyBooks] = useState<MyBook[]>([]);
   const [bookmarkedBooks, setBookmarkedBooks] = useState<MyBook[]>([]);
   const [historyBooks, setHistoryBooks] = useState<MyBook[]>([]);
+
+  // ফলোয়িং ও ফলোয়ার লিস্ট
   const [followingCount, setFollowingCount] = useState(0);
   const [followersCount, setFollowersCount] = useState(0);
+  const [showFollowModal, setShowFollowModal] = useState<"followers" | "following" | null>(null);
+  const [followList, setFollowList] = useState<FollowPerson[]>([]);
+  const [followListLoading, setFollowListLoading] = useState(false);
+
   const [newPassword, setNewPassword] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -101,6 +113,86 @@ export default function ProfilePage() {
 
     loadProfile();
   }, [router]);
+
+  async function openFollowList(type: "followers" | "following") {
+    if (!userId) return;
+    setShowFollowModal(type);
+    setFollowListLoading(true);
+    setFollowList([]);
+
+    try {
+      let targetIds: string[] = [];
+
+      if (type === "followers") {
+        const { data } = await supabase
+          .from("follows")
+          .select("follower_id")
+          .eq("following_id", userId);
+        targetIds = (data ?? []).map((r: { follower_id: string }) => r.follower_id);
+      } else {
+        const { data } = await supabase
+          .from("follows")
+          .select("following_id")
+          .eq("follower_id", userId);
+        targetIds = (data ?? []).map((r: { following_id: string }) => r.following_id);
+      }
+
+      if (targetIds.length === 0) {
+        setFollowList([]);
+        return;
+      }
+
+      const uniqueIds = Array.from(new Set(targetIds));
+      const peopleMap = new Map<string, FollowPerson>();
+
+      // ১. profiles টেবিল থেকে নাম ও ছবি আনা
+      const { data: profs } = await supabase
+        .from("profiles")
+        .select("id, full_name, avatar_url")
+        .in("id", uniqueIds);
+
+      for (const p of profs ?? []) {
+        peopleMap.set(p.id, {
+          id: p.id,
+          name: p.full_name || "পাঠক/লেখক",
+          avatar_url: p.avatar_url || null,
+        });
+      }
+
+      // ২. যদি কারো প্রোফাইল টেবিলে নাম না থাকে, তবে books টেবিল থেকে author_name নেওয়া
+      const missingIds = uniqueIds.filter((id) => !peopleMap.has(id));
+      if (missingIds.length > 0) {
+        const { data: bAuthors } = await supabase
+          .from("books")
+          .select("user_id, author_name")
+          .in("user_id", missingIds);
+
+        for (const b of bAuthors ?? []) {
+          if (!peopleMap.has(b.user_id) && b.author_name) {
+            peopleMap.set(b.user_id, {
+              id: b.user_id,
+              name: b.author_name,
+              avatar_url: null,
+            });
+          }
+        }
+      }
+
+      const finalList: FollowPerson[] = uniqueIds.map((id) => {
+        return (
+          peopleMap.get(id) ?? {
+            id,
+            name: "সাহিত্য জগত ব্যবহারকারী",
+            avatar_url: null,
+          }
+        );
+      });
+
+      setFollowList(finalList);
+    } finally {
+      setFollowListLoading(false);
+    }
+  }
 
   async function handleSaveProfile(e: React.FormEvent) {
     e.preventDefault();
@@ -268,7 +360,9 @@ export default function ProfilePage() {
                     📚 নিয়মিত পাঠক
                   </span>
                 )}
-                <span
+                <button
+                  type="button"
+                  onClick={() => openFollowList("following")}
                   style={{
                     padding: "0.25rem 0.65rem",
                     borderRadius: "999px",
@@ -276,11 +370,14 @@ export default function ProfilePage() {
                     border: "1px solid #475569",
                     color: "#cbd5e1",
                     fontSize: "0.78rem",
+                    cursor: "pointer",
                   }}
                 >
                   👥 ফলোয়িং: {followingCount}
-                </span>
-                <span
+                </button>
+                <button
+                  type="button"
+                  onClick={() => openFollowList("followers")}
                   style={{
                     padding: "0.25rem 0.65rem",
                     borderRadius: "999px",
@@ -288,10 +385,11 @@ export default function ProfilePage() {
                     border: "1px solid #38bdf8",
                     color: "#38bdf8",
                     fontSize: "0.78rem",
+                    cursor: "pointer",
                   }}
                 >
                   ⭐ ফলোয়ার: {followersCount}
-                </span>
+                </button>
                 <Link
                   href="/moderation"
                   style={{
@@ -506,6 +604,128 @@ export default function ProfilePage() {
           </>
         )}
       </div>
+
+      {/* ফলোয়ার / ফলোয়িং তালিকা দেখার পপ-আপ (Modal) */}
+      {showFollowModal && (
+        <div
+          onClick={() => setShowFollowModal(null)}
+          style={{
+            position: "fixed",
+            inset: 0,
+            backgroundColor: "rgba(0, 0, 0, 0.8)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            zIndex: 9998,
+            padding: "1rem",
+          }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              width: "100%",
+              maxWidth: "420px",
+              maxHeight: "80vh",
+              overflowY: "auto",
+              background: "#1e293b",
+              border: "1px solid #334155",
+              borderRadius: "14px",
+              padding: "1.25rem",
+            }}
+          >
+            <div
+              style={{
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+                marginBottom: "1rem",
+              }}
+            >
+              <h3 style={{ margin: 0, fontSize: "1.1rem" }}>
+                {showFollowModal === "followers"
+                  ? `⭐ ফলোয়ার (${followersCount})`
+                  : `👥 ফলোয়িং (${followingCount})`}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setShowFollowModal(null)}
+                style={{
+                  background: "none",
+                  border: "none",
+                  color: "#94a3b8",
+                  fontSize: "1.2rem",
+                  cursor: "pointer",
+                }}
+              >
+                ✕
+              </button>
+            </div>
+
+            {followListLoading ? (
+              <p style={{ color: "#94a3b8", margin: 0 }}>তালিকা লোড হচ্ছে...</p>
+            ) : followList.length === 0 ? (
+              <p style={{ color: "#94a3b8", margin: 0 }}>
+                {showFollowModal === "followers"
+                  ? "এখনো কোনো ফলোয়ার নেই।"
+                  : "আপনি এখনো কাউকে ফলো করেননি।"}
+              </p>
+            ) : (
+              <div style={{ display: "grid", gap: "0.65rem" }}>
+                {followList.map((person) => (
+                  <Link
+                    key={person.id}
+                    href={`/author/${person.id}`}
+                    onClick={() => setShowFollowModal(null)}
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      gap: "0.75rem",
+                      padding: "0.65rem 0.85rem",
+                      borderRadius: "10px",
+                      background: "#0f172a",
+                      border: "1px solid #334155",
+                      textDecoration: "none",
+                      color: "#f8fafc",
+                    }}
+                  >
+                    {person.avatar_url ? (
+                      <img
+                        src={person.avatar_url}
+                        alt={person.name}
+                        style={{
+                          width: "38px",
+                          height: "38px",
+                          borderRadius: "999px",
+                          objectFit: "cover",
+                          border: "1px solid #38bdf8",
+                        }}
+                      />
+                    ) : (
+                      <div
+                        style={{
+                          width: "38px",
+                          height: "38px",
+                          borderRadius: "999px",
+                          background: "#1e293b",
+                          border: "1px solid #38bdf8",
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "center",
+                          color: "#38bdf8",
+                          fontWeight: 700,
+                        }}
+                      >
+                        {person.name.charAt(0)}
+                      </div>
+                    )}
+                    <span style={{ fontWeight: 600, fontSize: "0.95rem" }}>{person.name}</span>
+                  </Link>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* প্রোফাইল ছবি বড়ো করে দেখার পপ-আপ (Lightbox Modal) */}
       {showAvatarModal && avatarUrl && (
