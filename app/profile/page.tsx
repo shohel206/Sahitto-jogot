@@ -125,6 +125,14 @@ export default function ProfilePage() {
       });
       if (updateError) throw updateError;
 
+      // পাবলিক profiles টেবিলেও ছবি ও নাম সেভ করা (যাতে লেখকের পেজে অন্যরাও দেখতে পান)
+      await supabase.from("profiles").upsert({
+        id: userId,
+        full_name: fullName.trim(),
+        bio: bio.trim(),
+        avatar_url: nextAvatarUrl,
+      });
+
       if (newPassword.trim().length >= 6) {
         const { error: pwError } = await supabase.auth.updateUser({
           password: newPassword.trim(),
