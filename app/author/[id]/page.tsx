@@ -211,22 +211,6 @@ export default function AuthorProfilePage() {
 
               {currentUserId && currentUserId !== authorId && (
                 <div style={{ display: "flex", gap: "0.6rem", flexWrap: "wrap", alignItems: "center" }}>
-                  <Link
-                    href={`/messages/${authorId}`}
-                    style={{
-                      padding: "0.5rem 1.05rem",
-                      borderRadius: "999px",
-                      border: "1px solid #38bdf8",
-                      background: "transparent",
-                      color: "#38bdf8",
-                      fontWeight: 700,
-                      fontSize: "0.9rem",
-                      textDecoration: "none",
-                    }}
-                  >
-                    💬 চ্যাট করুন
-                  </Link>
-
                   <button
                     type="button"
                     onClick={handleToggleFollow}
@@ -244,6 +228,22 @@ export default function AuthorProfilePage() {
                   >
                     {isFollowing ? "✓ ফলোয়িং" : "+ ফলো করুন"}
                   </button>
+
+                  <Link
+                    href={`/messages/${authorId}`}
+                    style={{
+                      padding: "0.5rem 1.15rem",
+                      borderRadius: "999px",
+                      border: "1px solid #38bdf8",
+                      background: "#0f172a",
+                      color: "#38bdf8",
+                      fontWeight: 700,
+                      fontSize: "0.9rem",
+                      textDecoration: "none",
+                    }}
+                  >
+                    💬 চ্যাট করুন
+                  </Link>
                 </div>
               )}
             </section>
