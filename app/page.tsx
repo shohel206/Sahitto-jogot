@@ -13,11 +13,19 @@ interface Book {
   category?: string | null;
   content: string | null;
   cover_url: string | null;
+  likes_count?: number | null;
+  views_count?: number | null;
   created_at?: string;
 }
 
 const PAGE_SIZE = 12;
 const CATEGORIES = ["সব", "গল্প", "উপন্যাস", "কবিতা", "প্রবন্ধ", "হরর", "থ্রিলার", "অন্যান্য"];
+
+function getReadingTime(content: string | null): number {
+  if (!content) return 1;
+  const words = content.trim().split(/\s+/).filter(Boolean).length;
+  return Math.max(1, Math.ceil(words / 180));
+}
 
 export default function HomePage() {
   const [userEmail, setUserEmail] = useState<string | null>(null);
@@ -25,6 +33,7 @@ export default function HomePage() {
   const [books, setBooks] = useState<Book[]>([]);
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("সব");
+  const [sortBy, setSortBy] = useState<"latest" | "popular" | "views">("latest");
   const [loadingBooks, setLoadingBooks] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [hasMore, setHasMore] = useState(false);
@@ -63,6 +72,7 @@ export default function HomePage() {
     pageIndex: number,
     query: string,
     category: string,
+    sort: "latest" | "popular" | "views",
     append: boolean
   ) {
     if (append) {
@@ -76,10 +86,19 @@ export default function HomePage() {
       const from = pageIndex * PAGE_SIZE;
       const to = from + PAGE_SIZE - 1;
 
+      const orderCol =
+        sort === "popular"
+          ? "likes_count"
+          : sort === "views"
+          ? "views_count"
+          : "created_at";
+
       let dbQuery = supabase
         .from("books")
-        .select("id, title, author_name, category, content, cover_url, created_at")
-        .order("created_at", { ascending: false })
+        .select(
+          "id, title, author_name, category, content, cover_url, likes_count, views_count, created_at"
+        )
+        .order(orderCol, { ascending: false })
         .range(from, to);
 
       if (category && category !== "সব") {
@@ -114,14 +133,14 @@ export default function HomePage() {
 
   useEffect(() => {
     const timer = setTimeout(() => {
-      fetchBooks(0, searchQuery, selectedCategory, false);
+      fetchBooks(0, searchQuery, selectedCategory, sortBy, false);
     }, 300);
 
     return () => clearTimeout(timer);
-  }, [searchQuery, selectedCategory]);
+  }, [searchQuery, selectedCategory, sortBy]);
 
   function handleLoadMore() {
-    fetchBooks(page + 1, searchQuery, selectedCategory, true);
+    fetchBooks(page + 1, searchQuery, selectedCategory, sortBy, true);
   }
 
   async function handleSignOut() {
@@ -255,23 +274,42 @@ export default function HomePage() {
                 প্রকাশিত বই ও গল্প
               </h2>
 
-              <input
-                type="search"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="শিরোনাম বা লেখকের নাম খুঁজুন..."
-                style={{
-                  padding: "0.5rem 0.85rem",
-                  borderRadius: "8px",
-                  border: "1px solid #475569",
-                  background: "#0f172a",
-                  color: "#f8fafc",
-                  fontSize: "0.9rem",
-                  minWidth: "220px",
-                  flex: "1 1 220px",
-                  maxWidth: "320px",
-                }}
-              />
+              <div style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem", alignItems: "center" }}>
+                <select
+                  value={sortBy}
+                  onChange={(e) => setSortBy(e.target.value as "latest" | "popular" | "views")}
+                  style={{
+                    padding: "0.5rem 0.7rem",
+                    borderRadius: "8px",
+                    border: "1px solid #475569",
+                    background: "#0f172a",
+                    color: "#f8fafc",
+                    fontSize: "0.88rem",
+                  }}
+                >
+                  <option value="latest">নতুন লেখা</option>
+                  <option value="popular">জনপ্রিয় (লাইক)</option>
+                  <option value="views">সর্বাধিক পঠিত</option>
+                </select>
+
+                <input
+                  type="search"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="শিরোনাম বা লেখকের নাম খুঁজুন..."
+                  style={{
+                    padding: "0.5rem 0.85rem",
+                    borderRadius: "8px",
+                    border: "1px solid #475569",
+                    background: "#0f172a",
+                    color: "#f8fafc",
+                    fontSize: "0.9rem",
+                    minWidth: "200px",
+                    flex: "1 1 200px",
+                    maxWidth: "280px",
+                  }}
+                />
+              </div>
             </div>
 
             <div
@@ -414,6 +452,24 @@ export default function HomePage() {
                           >
                             {book.content}
                           </p>
+
+                          <div
+                            style={{
+                              marginTop: "0.75rem",
+                              paddingTop: "0.6rem",
+                              borderTop: "1px solid #1e293b",
+                              display: "flex",
+                              justifyContent: "space-between",
+                              alignItems: "center",
+                              fontSize: "0.78rem",
+                              color: "#94a3b8",
+                            }}
+                          >
+                            <span>
+                              ❤️ {book.likes_count || 0} &nbsp;•&nbsp; 👁️ {book.views_count || 0}
+                            </span>
+                            <span>~{getReadingTime(book.content)} মিনিট</span>
+                          </div>
                         </div>
                       </article>
                     </Link>
