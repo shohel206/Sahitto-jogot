@@ -102,6 +102,11 @@ export default function BookDetailPage() {
   const [likeCount, setLikeCount] = useState(0);
   const [bookmarked, setBookmarked] = useState(false);
 
+  // Follow author state
+  const [isFollowingAuthor, setIsFollowingAuthor] = useState(false);
+  const [authorFollowersCount, setAuthorFollowersCount] = useState(0);
+  const [followLoading, setFollowLoading] = useState(false);
+
   // Comments state
   const [comments, setComments] = useState<CommentItem[]>([]);
   const [newComment, setNewComment] = useState("");
@@ -153,7 +158,27 @@ export default function BookDetailPage() {
         if (bookErr || !bookData) {
           throw new Error("গল্পটি খুঁজে পাওয়া যায়নি।");
         }
-        setBook(bookData as Book);
+        const loadedBook = bookData as Book;
+        setBook(loadedBook);
+
+        // Author followers count
+        if (loadedBook.user_id) {
+          const { count: fCount } = await supabase
+            .from("follows")
+            .select("id", { count: "exact", head: true })
+            .eq("following_id", loadedBook.user_id);
+          setAuthorFollowersCount(fCount ?? 0);
+
+          if (currentUser && currentUser.id !== loadedBook.user_id) {
+            const { data: myFollow } = await supabase
+              .from("follows")
+              .select("id")
+              .eq("follower_id", currentUser.id)
+              .eq("following_id", loadedBook.user_id)
+              .maybeSingle();
+            setIsFollowingAuthor(Boolean(myFollow));
+          }
+        }
 
         // Likes count
         const { count: lCount } = await supabase
@@ -230,6 +255,31 @@ export default function BookDetailPage() {
     } else {
       await supabase.from("book_bookmarks").insert({ book_id: bookId, user_id: userId });
       setBookmarked(true);
+    }
+  }
+
+  async function handleToggleFollow() {
+    if (!userId || !book?.user_id || userId === book.user_id || followLoading) return;
+    setFollowLoading(true);
+
+    try {
+      if (isFollowingAuthor) {
+        await supabase
+          .from("follows")
+          .delete()
+          .eq("follower_id", userId)
+          .eq("following_id", book.user_id);
+        setIsFollowingAuthor(false);
+        setAuthorFollowersCount((c) => Math.max(0, c - 1));
+      } else {
+        await supabase
+          .from("follows")
+          .insert({ follower_id: userId, following_id: book.user_id });
+        setIsFollowingAuthor(true);
+        setAuthorFollowersCount((c) => c + 1);
+      }
+    } finally {
+      setFollowLoading(false);
     }
   }
 
@@ -388,11 +438,58 @@ export default function BookDetailPage() {
           }}
         >
           <h1 style={{ margin: "0 0 0.5rem", fontSize: "1.65rem", lineHeight: 1.35 }}>{book.title}</h1>
-          <div style={{ display: "flex", flexWrap: "wrap", gap: "0.75rem", color: activeTheme.muted, fontSize: "0.85rem", marginBottom: "1rem" }}>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: "0.75rem", alignItems: "center", color: activeTheme.muted, fontSize: "0.85rem", marginBottom: "1rem" }}>
             {book.category && <span>📂 {book.category}</span>}
             <span>⏱ পড়তে সময় লাগবে ~{readingMinutes} মিনিট</span>
             <span>📝 {wordCount} শব্দ</span>
           </div>
+
+          {/* লেখকের নাম ও ফলো বাটন */}
+          {book.user_id && (
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                flexWrap: "wrap",
+                gap: "0.75rem",
+                padding: "0.7rem 0.9rem",
+                borderRadius: "10px",
+                background: activeTheme.inputBg,
+                border: `1px solid ${activeTheme.border}`,
+                marginBottom: "1rem",
+              }}
+            >
+              <div>
+                <div style={{ fontWeight: 700, fontSize: "0.95rem", color: activeTheme.text }}>
+                  ✍️ {book.author_name || "অজানা লেখক"}
+                </div>
+                <div style={{ fontSize: "0.8rem", color: activeTheme.muted }}>
+                  ফলোয়ার: {authorFollowersCount}
+                </div>
+              </div>
+
+              {userId && userId !== book.user_id && (
+                <button
+                  type="button"
+                  onClick={handleToggleFollow}
+                  disabled={followLoading}
+                  style={{
+                    padding: "0.4rem 0.9rem",
+                    borderRadius: "999px",
+                    border: isFollowingAuthor ? `1px solid ${activeTheme.border}` : "none",
+                    background: isFollowingAuthor ? activeTheme.card : activeTheme.accent,
+                    color: isFollowingAuthor ? activeTheme.text : activeTheme.accentText,
+                    fontWeight: 600,
+                    fontSize: "0.85rem",
+                    cursor: "pointer",
+                  }}
+                >
+                  {isFollowingAuthor ? "✓ ফলোয়িং" : "+ ফলো করুন"}
+                </button>
+              )}
+            </div>
+          )}
 
           {/* কন্ট্রোল বার: থিম, ফন্ট সাইজ, ভয়েস ও অডিও */}
           <div
