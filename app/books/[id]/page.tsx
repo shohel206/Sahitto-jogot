@@ -143,14 +143,34 @@ export default function BookDetailPage() {
         const user = userData.user;
         if (user) {
           setCurrentUserId(user.id);
-          const metaName =
+          let resolvedName =
             user.user_metadata?.full_name ||
             user.user_metadata?.name ||
             user.user_metadata?.username ||
-            user.email ||
-            "পাঠক";
-          setCurrentUserName(String(metaName));
-          setCommentAuthor(String(metaName));
+            "";
+
+          // profiles টেবিল থেকে ইউজারের আসল নাম আনা
+          const { data: profileData } = await supabase
+            .from("profiles")
+            .select("full_name, username, display_name")
+            .eq("id", user.id)
+            .maybeSingle();
+
+          if (profileData) {
+            resolvedName =
+              profileData.full_name ||
+              profileData.display_name ||
+              profileData.username ||
+              resolvedName;
+          }
+
+          if (!resolvedName && user.email) {
+            resolvedName = user.email.split("@")[0];
+          }
+
+          const finalName = String(resolvedName || "পাঠক").trim();
+          setCurrentUserName(finalName);
+          setCommentAuthor(finalName);
 
           await supabase
             .from("reading_history")
@@ -271,7 +291,7 @@ export default function BookDetailPage() {
     if (!book || !commentText.trim()) return;
     setSubmittingComment(true);
     try {
-      const name = (commentAuthor || currentUserName || "পাঠক").trim();
+      const name = (currentUserName || commentAuthor || "পাঠক").trim();
       const { data, error: insErr } = await supabase
         .from("comments")
         .insert({
@@ -1005,7 +1025,13 @@ export default function BookDetailPage() {
               ) : (
                 <div style={{ display: "grid", gap: "0.85rem" }}>
                   {comments.map((c) => {
-                    const isOwner = Boolean(currentUserId && c.user_id === currentUserId);
+                    const isOwner = Boolean(
+                      currentUserId &&
+                        (c.user_id === currentUserId ||
+                          (!c.user_id &&
+                            currentUserName &&
+                            c.author_name === currentUserName))
+                    );
                     return (
                       <div
                         key={c.id}
