@@ -326,8 +326,13 @@ export default function BookDetailPage() {
     setIsSpeaking(true);
 
     const fullText = `${book.title}। ${book.content}`;
-    // লেখাটি ছোট ছোট অংশে ভাগ করা যাতে প্রতিটি অংশ সাথে সাথে প্লে হয়
-    const chunks = (fullText.match(/[^।.!?\n]{1,160}[।.!?\n]?/g) || [fullText])
+    // উদ্ধৃতিচিহ্ন বাদ দিয়ে এবং দাড়ি/প্রশ্নবোধক/বিস্ময়চিহ্ন অনুযায়ী স্বাভাবিক বাক্যে ভাগ করা
+    const sanitized = fullText
+      .replace(/["'“”‘’`~^*_#|\\<>[\]{}()]/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+
+    const chunks = (sanitized.match(/[^।.!?\n]{1,160}[।.!?\n]?/g) || [sanitized])
       .map((c) => c.trim())
       .filter(Boolean);
 
@@ -342,10 +347,14 @@ export default function BookDetailPage() {
 
       const chunk = chunks[idx++];
       const audio = new Audio(`/api/tts?text=${encodeURIComponent(chunk)}`);
+      audio.playbackRate = 0.96; // আরেকটু স্বাভাবিক ও স্পষ্ট গতির জন্য
       audioRef.current = audio;
 
       audio.onended = () => {
-        playNext();
+        // বাক্যের শেষে একটু স্বাভাবিক বিরতি দিয়ে পরের বাক্য শুরু
+        setTimeout(() => {
+          if (!stopAudioRef.current) playNext();
+        }, 180);
       };
 
       audio.onerror = () => {
@@ -353,6 +362,8 @@ export default function BookDetailPage() {
         if (typeof window !== "undefined" && "speechSynthesis" in window && !stopAudioRef.current) {
           const utter = new SpeechSynthesisUtterance(chunk);
           utter.lang = "bn-BD";
+          utter.rate = 0.95;
+          utter.pitch = 1.02;
           utter.onend = () => playNext();
           utter.onerror = () => {
             setIsSpeaking(false);
