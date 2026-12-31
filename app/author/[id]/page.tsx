@@ -21,6 +21,8 @@ export default function AuthorProfilePage() {
 
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
   const [authorName, setAuthorName] = useState<string>("লেখক");
+  const [authorAvatarUrl, setAuthorAvatarUrl] = useState<string | null>(null);
+  const [showAvatarModal, setShowAvatarModal] = useState<boolean>(false);
   const [books, setBooks] = useState<AuthorBook[]>([]);
   const [followersCount, setFollowersCount] = useState<number>(0);
   const [isFollowing, setIsFollowing] = useState<boolean>(false);
@@ -37,6 +39,22 @@ export default function AuthorProfilePage() {
         const me = userData.user;
         if (me) {
           setCurrentUserId(me.id);
+          // যদি লেখক নিজেই নিজের পাবলিক প্রোফাইল দেখেন, তবে সরাসরি metadata থেকে ছবি নেওয়া
+          if (me.id === authorId && me.user_metadata?.avatar_url) {
+            setAuthorAvatarUrl(String(me.user_metadata.avatar_url));
+          }
+        }
+
+        // পাবলিক profiles টেবিল থেকে লেখকের ছবি আনার চেষ্টা (যদি টেবিল থাকে)
+        const { data: profileData } = await supabase
+          .from("profiles")
+          .select("avatar_url, full_name")
+          .eq("id", authorId)
+          .maybeSingle();
+
+        if (profileData) {
+          if (profileData.avatar_url) setAuthorAvatarUrl(String(profileData.avatar_url));
+          if (profileData.full_name) setAuthorName(String(profileData.full_name));
         }
 
         // লেখকের সব গল্প লোড করা
@@ -128,23 +146,39 @@ export default function AuthorProfilePage() {
               }}
             >
               <div style={{ display: "flex", alignItems: "center", gap: "1rem" }}>
-                <div
-                  style={{
-                    width: "68px",
-                    height: "68px",
-                    borderRadius: "999px",
-                    background: "#0f172a",
-                    border: "2px solid #38bdf8",
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    fontSize: "1.75rem",
-                    color: "#38bdf8",
-                    fontWeight: 700,
-                  }}
-                >
-                  {authorName.charAt(0)}
-                </div>
+                {authorAvatarUrl ? (
+                  <img
+                    src={authorAvatarUrl}
+                    alt={authorName}
+                    onClick={() => setShowAvatarModal(true)}
+                    style={{
+                      width: "68px",
+                      height: "68px",
+                      borderRadius: "999px",
+                      objectFit: "cover",
+                      border: "2px solid #38bdf8",
+                      cursor: "pointer",
+                    }}
+                  />
+                ) : (
+                  <div
+                    style={{
+                      width: "68px",
+                      height: "68px",
+                      borderRadius: "999px",
+                      background: "#0f172a",
+                      border: "2px solid #38bdf8",
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      fontSize: "1.75rem",
+                      color: "#38bdf8",
+                      fontWeight: 700,
+                    }}
+                  >
+                    {authorName.charAt(0)}
+                  </div>
+                )}
                 <div>
                   <h1 style={{ margin: 0, fontSize: "1.4rem" }}>{authorName}</h1>
                   <div style={{ color: "#94a3b8", fontSize: "0.9rem", marginTop: "0.25rem" }}>
@@ -224,6 +258,57 @@ export default function AuthorProfilePage() {
           </>
         )}
       </div>
+
+      {/* প্রোফাইল ছবি বড়ো করে দেখার পপ-আপ */}
+      {showAvatarModal && authorAvatarUrl && (
+        <div
+          onClick={() => setShowAvatarModal(false)}
+          style={{
+            position: "fixed",
+            inset: 0,
+            backgroundColor: "rgba(0, 0, 0, 0.85)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            zIndex: 9999,
+            padding: "1rem",
+          }}
+        >
+          <div style={{ position: "relative" }} onClick={(e) => e.stopPropagation()}>
+            <button
+              type="button"
+              onClick={() => setShowAvatarModal(false)}
+              style={{
+                position: "absolute",
+                top: "-15px",
+                right: "-15px",
+                background: "#ef4444",
+                color: "#fff",
+                border: "none",
+                borderRadius: "50%",
+                width: "32px",
+                height: "32px",
+                cursor: "pointer",
+                fontWeight: "bold",
+                fontSize: "16px",
+              }}
+            >
+              ✕
+            </button>
+            <img
+              src={authorAvatarUrl}
+              alt={authorName}
+              style={{
+                maxWidth: "90vw",
+                maxHeight: "85vh",
+                borderRadius: "12px",
+                objectFit: "contain",
+                boxShadow: "0 10px 30px rgba(0,0,0,0.5)",
+              }}
+            />
+          </div>
+        </div>
+      )}
     </main>
   );
 }
