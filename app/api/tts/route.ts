@@ -1,7 +1,8 @@
 
 import { NextRequest, NextResponse } from "next/server";
 
-// উচ্চারণের আগে উদ্ধৃতিচিহ্ন ও অপ্রয়োজনীয় চিহ্ন পরিষ্কার করা
+export const dynamic = "force-dynamic";
+
 function cleanTextForSpeech(input: string): string {
   return input
     .replace(/["'“”‘’`~^*_#|\\<>[\]{}()]/g, " ")
@@ -25,16 +26,18 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: "No speakable text" }, { status: 400 });
   }
 
-  const elevenApiKey = process.env.ELEVENLABS_API_KEY;
-  const elevenVoiceId = process.env.ELEVENLABS_VOICE_ID || "47MARa344lbZFNr72PsB";
+  const elevenApiKey = process.env.ELEVENLABS_API_KEY?.trim();
+  const elevenVoiceId =
+    process.env.ELEVENLABS_VOICE_ID?.trim() || "47MARa344lbZFNr72PsB";
 
   if (isDebug && !elevenApiKey) {
     return NextResponse.json(
       {
-        error: "ELEVENLABS_API_KEY is missing in Vercel environment!",
+        error: "ELEVENLABS_API_KEY is missing in runtime!",
         voiceId: elevenVoiceId,
+        envKeysHint: Object.keys(process.env).filter((k) => k.includes("ELEVEN")),
       },
-      { status: 500 }
+      { status: 500, headers: { "Cache-Control": "no-store" } }
     );
   }
 
@@ -44,6 +47,7 @@ export async function GET(req: NextRequest) {
         `https://api.elevenlabs.io/v1/text-to-speech/${elevenVoiceId}`,
         {
           method: "POST",
+          cache: "no-store",
           headers: {
             "xi-api-key": elevenApiKey,
             "Content-Type": "application/json",
@@ -68,8 +72,9 @@ export async function GET(req: NextRequest) {
           status: 200,
           headers: {
             "Content-Type": "audio/mpeg",
-            "Cache-Control": "public, max-age=86400",
+            "Cache-Control": isDebug ? "no-store" : "public, max-age=86400",
             "X-TTS-Provider": "elevenlabs",
+            "X-Eleven-Voice-Id": elevenVoiceId,
           },
         });
       }
@@ -83,14 +88,18 @@ export async function GET(req: NextRequest) {
             voiceId: elevenVoiceId,
             details: errBody,
           },
-          { status: 500 }
+          { status: 500, headers: { "Cache-Control": "no-store" } }
         );
       }
     } catch (err) {
       if (isDebug) {
         return NextResponse.json(
-          { error: "ElevenLabs exception", details: String(err) },
-          { status: 500 }
+          {
+            error: "ElevenLabs exception",
+            voiceId: elevenVoiceId,
+            details: String(err),
+          },
+          { status: 500, headers: { "Cache-Control": "no-store" } }
         );
       }
     }
@@ -101,6 +110,7 @@ export async function GET(req: NextRequest) {
 
   try {
     const res = await fetch(ttsUrl, {
+      cache: "no-store",
       headers: {
         "User-Agent": "Mozilla/5.0",
       },
@@ -115,7 +125,7 @@ export async function GET(req: NextRequest) {
       status: 200,
       headers: {
         "Content-Type": "audio/mpeg",
-        "Cache-Control": "public, max-age=86400",
+        "Cache-Control": isDebug ? "no-store" : "public, max-age=86400",
         "X-TTS-Provider": "google-fallback",
       },
     });
