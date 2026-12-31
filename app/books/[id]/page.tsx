@@ -95,6 +95,8 @@ export default function BookDetailPage() {
     Record<string, { id: string; author_name: string; content: string; user_id: string }[]>
   >({});
   const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
+  const [confirmDeleteBook, setConfirmDeleteBook] = useState(false);
+  const [confirmDeleteCommentId, setConfirmDeleteCommentId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const activeTheme = THEMES[theme];
@@ -292,6 +294,7 @@ export default function BookDetailPage() {
   async function handleDeleteComment(id: string) {
     await supabase.from("comments").delete().eq("id", id);
     setComments((prev) => prev.filter((c) => c.id !== id));
+    setConfirmDeleteCommentId(null);
   }
 
   function handleToggleSpeech() {
@@ -637,21 +640,58 @@ export default function BookDetailPage() {
                   )}
 
                   {currentUserId && book.user_id === currentUserId && (
-                    <button
-                      type="button"
-                      onClick={handleDeleteBook}
-                      style={{
-                        padding: "0.45rem 0.85rem",
-                        borderRadius: "8px",
-                        border: "1px solid #ef4444",
-                        background: "transparent",
-                        color: "#fca5a5",
-                        cursor: "pointer",
-                        fontSize: "0.85rem",
-                      }}
-                    >
-                      🗑️ ডিলিট
-                    </button>
+                    confirmDeleteBook ? (
+                      <div style={{ display: "inline-flex", alignItems: "center", gap: "0.4rem", padding: "0.25rem 0.5rem", borderRadius: "8px", border: "1px solid #ef4444", background: "rgba(239,68,68,0.12)" }}>
+                        <span style={{ fontSize: "0.82rem", color: "#fca5a5" }}>নিশ্চিত ডিলিট করবেন?</span>
+                        <button
+                          type="button"
+                          onClick={handleDeleteBook}
+                          style={{
+                            padding: "0.3rem 0.65rem",
+                            borderRadius: "6px",
+                            border: "none",
+                            background: "#ef4444",
+                            color: "#ffffff",
+                            fontWeight: 700,
+                            cursor: "pointer",
+                            fontSize: "0.8rem",
+                          }}
+                        >
+                          হ্যাঁ, ডিলিট
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteBook(false)}
+                          style={{
+                            padding: "0.3rem 0.65rem",
+                            borderRadius: "6px",
+                            border: `1px solid ${activeTheme.border}`,
+                            background: "transparent",
+                            color: activeTheme.text,
+                            cursor: "pointer",
+                            fontSize: "0.8rem",
+                          }}
+                        >
+                          না
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeleteBook(true)}
+                        style={{
+                          padding: "0.45rem 0.85rem",
+                          borderRadius: "8px",
+                          border: "1px solid #ef4444",
+                          background: "transparent",
+                          color: "#fca5a5",
+                          cursor: "pointer",
+                          fontSize: "0.85rem",
+                        }}
+                      >
+                        🗑️ ডিলিট
+                      </button>
+                    )
                   )}
                 </div>
 
@@ -860,7 +900,7 @@ export default function BookDetailPage() {
                               </button>
                               <button
                                 type="button"
-                                onClick={() => handleDeleteComment(c.id)}
+                                onClick={() => setConfirmDeleteCommentId(c.id)}
                                 style={{
                                   background: "transparent",
                                   border: "none",
@@ -874,6 +914,26 @@ export default function BookDetailPage() {
                             </div>
                           )}
                         </div>
+
+                        {confirmDeleteCommentId === c.id && (
+                          <div style={{ display: "flex", alignItems: "center", gap: "0.45rem", marginBottom: "0.5rem", fontSize: "0.8rem" }}>
+                            <span style={{ color: "#fca5a5" }}>মন্তব্যটি ডিলিট করবেন?</span>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteComment(c.id)}
+                              style={{ padding: "0.2rem 0.55rem", borderRadius: "5px", border: "none", background: "#ef4444", color: "#fff", cursor: "pointer" }}
+                            >
+                              হ্যাঁ
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteCommentId(null)}
+                              style={{ padding: "0.2rem 0.55rem", borderRadius: "5px", border: `1px solid ${activeTheme.border}`, background: "transparent", color: activeTheme.text, cursor: "pointer" }}
+                            >
+                              না
+                            </button>
+                          </div>
+                        )}
 
                         {editingCommentId === c.id ? (
                           <div style={{ display: "flex", gap: "0.5rem" }}>
