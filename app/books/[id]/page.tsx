@@ -98,7 +98,9 @@ export default function BookDetailPage() {
   const [confirmDeleteBook, setConfirmDeleteBook] = useState(false);
   const [confirmDeleteCommentId, setConfirmDeleteCommentId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [speechStatus, setSpeechStatus] = useState<string | null>(null);
   const stopSpeechRef = useRef(false);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
 
   const activeTheme = THEMES[theme];
 
@@ -116,6 +118,10 @@ export default function BookDetailPage() {
   useEffect(() => {
     return () => {
       stopSpeechRef.current = true;
+      if (audioRef.current) {
+        audioRef.current.pause();
+        audioRef.current = null;
+      }
       if (typeof window !== "undefined" && "speechSynthesis" in window) {
         window.speechSynthesis.cancel();
       }
@@ -310,58 +316,141 @@ export default function BookDetailPage() {
     );
   }
 
-  function handleToggleSpeech() {
-    if (!book?.content) return;
-
-    if (typeof window === "undefined" || !("speechSynthesis" in window)) {
-      setError("এই ব্রাউজারে ভয়েস পড়া (TTS) সমর্থিত নয়।");
-      return;
+  function stopAllSpeech() {
+    stopSpeechRef.current = true;
+    if (audioRef.current) {
+      audioRef.current.pause();
+      audioRef.current.currentTime = 0;
+      audioRef.current = null;
     }
-
-    if (isSpeaking) {
-      stopSpeechRef.current = true;
+    if (typeof window !== "undefined" && "speechSynthesis" in window) {
       window.speechSynthesis.cancel();
+    }
+    setIsSpeaking(false);
+    setSpeechStatus(null);
+  }
+
+  function speakWithBrowserFallback(textToRead: string) {
+    if (typeof window === "undefined" || !("speechSynthesis" in window)) {
       setIsSpeaking(false);
+      setSpeechStatus("এই ব্রাউজারে অডিও প্লেব্যাক বা বাংলা TTS সাপোর্ট করছে না।");
       return;
     }
 
-    setError(null);
-    stopSpeechRef.current = false;
-    window.speechSynthesis.cancel();
-
-    const fullText = `${book.title}। ${book.content}`;
-    const chunks = (fullText.match(/[^।.!?\n]{1,220}[।.!?\n]?/g) || [fullText])
+    const chunks = (textToRead.match(/[^।.!?\n]{1,200}[।.!?\n]?/g) || [textToRead])
       .map((c) => c.trim())
       .filter(Boolean);
 
-    const voice = pickBanglaVoice();
-    let idx = 0;
-    setIsSpeaking(true);
+    const startChunks = () => {
+      if (stopSpeechRef.current) return;
+      const voice = pickBanglaVoice();
+      let idx = 0;
+      setIsSpeaking(true);
+      setSpeechStatus(
+        voice
+          ? `ব্রাউজার ভয়েস চলছে (${voice.lang})`
+          : "ফোনে বাংলা TTS ভয়েস পাওয়া যায়নি—ডিফল্ট ভয়েস চেষ্টা হচ্ছে"
+      );
 
-    const speakNext = () => {
-      if (stopSpeechRef.current || idx >= chunks.length) {
-        setIsSpeaking(false);
-        return;
-      }
+      const speakNext = () => {
+        if (stopSpeechRef.current || idx >= chunks.length) {
+          setIsSpeaking(false);
+          setSpeechStatus(null);
+          return;
+        }
 
-      const utter = new SpeechSynthesisUtterance(chunks[idx++]);
-      utter.lang = voice?.lang || "bn-BD";
-      if (voice) utter.voice = voice;
-      utter.rate = 0.94;
-      utter.pitch = 1.0;
+        const utter = new SpeechSynthesisUtterance(chunks[idx++]);
+        utter.lang = voice?.lang || "bn-BD";
+        if (voice) utter.voice = voice;
+        utter.rate = 0.95;
+        utter.pitch = 1.0;
 
-      utter.onend = () => {
-        if (!stopSpeechRef.current) speakNext();
+        utter.onend = () => {
+          if (!stopSpeechRef.current) speakNext();
+        };
+        utter.onerror = () => {
+          setIsSpeaking(false);
+          setSpeechStatus(
+            "বাংলা ভয়েস চালু করা যায়নি। Android Settings → Text-to-speech-এ Bangla (Bangladesh/India) ইনস্টল করুন।"
+          );
+        };
+
+        window.speechSynthesis.speak(utter);
       };
-      utter.onerror = () => {
-        setIsSpeaking(false);
-        setError("ব্রাউজারের বাংলা ভয়েস চালু করা যায়নি। ফোনের Text-to-Speech সেটিংসে বাংলা ভয়েস চেক করুন।");
-      };
 
-      window.speechSynthesis.speak(utter);
+      speakNext();
     };
 
-    speakNext();
+    const existingVoices = window.speechSynthesis.getVoices();
+    if (existingVoices.length > 0) {
+      startChunks();
+    } else {
+      const onVoicesChanged = () => {
+        window.speechSynthesis.removeEventListener("voiceschanged", onVoicesChanged);
+        startChunks();
+      };
+      window.speechSynthesis.addEventListener("voiceschanged", onVoicesChanged);
+      setTimeout(() => {
+        window.speechSynthesis.removeEventListener("voiceschanged", onVoicesChanged);
+        if (!stopSpeechRef.current && !window.speechSynthesis.speaking) {
+          startChunks();
+        }
+      }, 600);
+    }
+  }
+
+  async function handleToggleSpeech() {
+    if (!book?.content) return;
+
+    if (isSpeaking) {
+      stopAllSpeech();
+      return;
+    }
+
+    stopAllSpeech();
+    stopSpeechRef.current = false;
+    setIsSpeaking(true);
+    setSpeechStatus("অডিও লোড হচ্ছে...");
+
+    const fullText = `${book.title}। ${book.content}`;
+    const sampleText = fullText.slice(0, 380);
+
+    try {
+      const res = await fetch(`/api/tts?text=${encodeURIComponent(sampleText)}`, {
+        cache: "no-store",
+      });
+
+      if (res.ok) {
+        const blob = await res.blob();
+        if (blob.size > 500 && !stopSpeechRef.current) {
+          const url = URL.createObjectURL(blob);
+          const audio = new Audio(url);
+          audioRef.current = audio;
+          setSpeechStatus("ElevenLabs অডিও চলছে...");
+
+          audio.onended = () => {
+            URL.revokeObjectURL(url);
+            audioRef.current = null;
+            setIsSpeaking(false);
+            setSpeechStatus(null);
+          };
+          audio.onerror = () => {
+            URL.revokeObjectURL(url);
+            audioRef.current = null;
+            speakWithBrowserFallback(fullText);
+          };
+
+          await audio.play();
+          return;
+        }
+      }
+    } catch {
+      // সার্ভার TTS ব্যর্থ হলে ব্রাউজার ফলব্যাকে যাবে
+    }
+
+    if (!stopSpeechRef.current) {
+      speakWithBrowserFallback(fullText);
+    }
   }
 
   function handleDownloadTxt() {
@@ -653,6 +742,12 @@ export default function BookDetailPage() {
                   >
                     {isSpeaking ? "⏹️ থামুন" : "🔊 শুনুন"}
                   </button>
+
+                  {speechStatus && (
+                    <span style={{ fontSize: "0.8rem", color: activeTheme.muted, alignSelf: "center" }}>
+                      {speechStatus}
+                    </span>
+                  )}
 
                   <button
                     type="button"
