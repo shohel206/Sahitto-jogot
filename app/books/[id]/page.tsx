@@ -10,11 +10,15 @@ interface Book {
   id: string;
   title: string;
   author_name: string | null;
+  category?: string | null;
   content: string | null;
   cover_url: string | null;
+  likes_count?: number | null;
   user_id?: string | null;
   created_at?: string;
 }
+
+const CATEGORIES = ["গল্প", "উপন্যাস", "কবিতা", "প্রবন্ধ", "হরর", "থ্রিলার", "অন্যান্য"];
 
 type ReaderTheme = "dark" | "light" | "sepia";
 
@@ -70,12 +74,16 @@ export default function BookDetailPage() {
   const [deleting, setDeleting] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [shared, setShared] = useState(false);
+  const [liking, setLiking] = useState(false);
+  const [hasLiked, setHasLiked] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   // এডিট মোড স্টেট
   const [isEditing, setIsEditing] = useState(false);
   const [editTitle, setEditTitle] = useState("");
   const [editAuthor, setEditAuthor] = useState("");
+  const [editCategory, setEditCategory] = useState("গল্প");
   const [editContent, setEditContent] = useState("");
   const [saving, setSaving] = useState(false);
 
@@ -90,6 +98,16 @@ export default function BookDetailPage() {
   }, []);
 
   useEffect(() => {
+    if (!bookId) return;
+    try {
+      const liked = localStorage.getItem(`liked_book_${bookId}`);
+      if (liked === "true") setHasLiked(true);
+    } catch {
+      // localStorage অ্যাক্সেস না থাকলে ইগনোর করবে
+    }
+  }, [bookId]);
+
+  useEffect(() => {
     async function loadBook() {
       if (!bookId) return;
       setLoading(true);
@@ -97,7 +115,7 @@ export default function BookDetailPage() {
       try {
         const { data, error: fetchError } = await supabase
           .from("books")
-          .select("id, title, author_name, content, cover_url, user_id, created_at")
+          .select("id, title, author_name, category, content, cover_url, likes_count, user_id, created_at")
           .eq("id", bookId)
           .single();
 
@@ -136,10 +154,62 @@ export default function BookDetailPage() {
     }
   }
 
+  async function handleShare() {
+    if (!book) return;
+    const shareUrl = typeof window !== "undefined" ? window.location.href : "";
+    const shareData = {
+      title: book.title,
+      text: `${book.title} — লেখক: ${book.author_name || "অজানা লেখক"}`,
+      url: shareUrl,
+    };
+
+    try {
+      if (navigator.share) {
+        await navigator.share(shareData);
+      } else {
+        await navigator.clipboard.writeText(shareUrl);
+        setShared(true);
+        setTimeout(() => setShared(false), 2000);
+      }
+    } catch {
+      // ইউজার শেয়ার বাতিল করলে কিছু করবে না
+    }
+  }
+
+  async function handleLike() {
+    if (!book || liking || hasLiked) return;
+    setLiking(true);
+    try {
+      const { data: newCount, error: rpcError } = await supabase.rpc(
+        "increment_book_likes",
+        { book_row_id: book.id }
+      );
+      if (rpcError) throw rpcError;
+      setBook((prev) =>
+        prev ? { ...prev, likes_count: Number(newCount ?? (prev.likes_count || 0) + 1) } : prev
+      );
+      setHasLiked(true);
+      try {
+        localStorage.setItem(`liked_book_${book.id}`, "true");
+      } catch {
+        // ignore
+      }
+    } catch (err: unknown) {
+      const message =
+        err && typeof err === "object" && "message" in err
+          ? String((err as { message: unknown }).message)
+          : "লাইক দিতে সমস্যা হয়েছে।";
+      setError(message);
+    } finally {
+      setLiking(false);
+    }
+  }
+
   function startEditing() {
     if (!book) return;
     setEditTitle(book.title || "");
     setEditAuthor(book.author_name || "");
+    setEditCategory(book.category || "গল্প");
     setEditContent(book.content || "");
     setIsEditing(true);
     setError(null);
@@ -156,10 +226,11 @@ export default function BookDetailPage() {
         .update({
           title: editTitle.trim(),
           author_name: editAuthor.trim(),
+          category: editCategory,
           content: editContent,
         })
         .eq("id", book.id)
-        .select("id, title, author_name, content, cover_url, user_id, created_at")
+        .select("id, title, author_name, category, content, cover_url, likes_count, user_id, created_at")
         .single();
 
       if (updateError) throw updateError;
@@ -416,6 +487,28 @@ export default function BookDetailPage() {
                   </label>
 
                   <label style={{ display: "grid", gap: "0.35rem", fontSize: "0.9rem" }}>
+                    ক্যাটাগরি
+                    <select
+                      value={editCategory}
+                      onChange={(e) => setEditCategory(e.target.value)}
+                      style={{
+                        padding: "0.65rem 0.8rem",
+                        borderRadius: "8px",
+                        border: `1px solid ${activeTheme.border}`,
+                        background: activeTheme.bg,
+                        color: activeTheme.title,
+                        fontSize: "0.95rem",
+                      }}
+                    >
+                      {CATEGORIES.map((cat) => (
+                        <option key={cat} value={cat}>
+                          {cat}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+
+                  <label style={{ display: "grid", gap: "0.35rem", fontSize: "0.9rem" }}>
                     মূল লেখা
                     <textarea
                       required
@@ -497,24 +590,62 @@ export default function BookDetailPage() {
                   >
                     <p style={{ margin: 0, color: activeTheme.accent, fontSize: "0.95rem" }}>
                       লেখক: {book.author_name || "অজানা লেখক"}
+                      {book.category ? ` • ${book.category}` : ""}
                     </p>
 
-                    <button
-                      type="button"
-                      onClick={handleCopy}
-                      style={{
-                        padding: "0.45rem 0.9rem",
-                        borderRadius: "8px",
-                        border: `1px solid ${copied ? "#22c55e" : activeTheme.border}`,
-                        background: copied ? "#22c55e" : "transparent",
-                        color: copied ? "#052e16" : activeTheme.text,
-                        cursor: "pointer",
-                        fontSize: "0.85rem",
-                        fontWeight: 600,
-                      }}
-                    >
-                      {copied ? "কপি হয়েছে!" : "লেখা কপি করুন"}
-                    </button>
+                    <div style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem" }}>
+                      <button
+                        type="button"
+                        onClick={handleLike}
+                        disabled={liking || hasLiked}
+                        style={{
+                          padding: "0.45rem 0.85rem",
+                          borderRadius: "8px",
+                          border: `1px solid ${hasLiked ? "#ef4444" : activeTheme.border}`,
+                          background: hasLiked ? "rgba(239,68,68,0.12)" : "transparent",
+                          color: hasLiked ? "#ef4444" : activeTheme.text,
+                          cursor: hasLiked ? "default" : "pointer",
+                          fontSize: "0.85rem",
+                          fontWeight: 600,
+                        }}
+                      >
+                        {hasLiked ? "❤️" : "🤍"} {book.likes_count || 0}
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={handleShare}
+                        style={{
+                          padding: "0.45rem 0.85rem",
+                          borderRadius: "8px",
+                          border: `1px solid ${shared ? "#22c55e" : activeTheme.border}`,
+                          background: shared ? "#22c55e" : "transparent",
+                          color: shared ? "#052e16" : activeTheme.text,
+                          cursor: "pointer",
+                          fontSize: "0.85rem",
+                          fontWeight: 600,
+                        }}
+                      >
+                        {shared ? "লিংক কপি হয়েছে!" : "শেয়ার"}
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={handleCopy}
+                        style={{
+                          padding: "0.45rem 0.9rem",
+                          borderRadius: "8px",
+                          border: `1px solid ${copied ? "#22c55e" : activeTheme.border}`,
+                          background: copied ? "#22c55e" : "transparent",
+                          color: copied ? "#052e16" : activeTheme.text,
+                          cursor: "pointer",
+                          fontSize: "0.85rem",
+                          fontWeight: 600,
+                        }}
+                      >
+                        {copied ? "কপি হয়েছে!" : "লেখা কপি করুন"}
+                      </button>
+                    </div>
                   </div>
 
                   <div
