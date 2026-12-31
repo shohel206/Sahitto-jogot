@@ -27,6 +27,7 @@ export default function ProfilePage() {
   const [bookmarkedBooks, setBookmarkedBooks] = useState<MyBook[]>([]);
   const [historyBooks, setHistoryBooks] = useState<MyBook[]>([]);
   const [followingCount, setFollowingCount] = useState(0);
+  const [followersCount, setFollowersCount] = useState(0);
   const [newPassword, setNewPassword] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -88,6 +89,12 @@ export default function ProfilePage() {
         .select("id", { count: "exact", head: true })
         .eq("follower_id", user.id);
       setFollowingCount(fCount ?? 0);
+
+      const { count: flwCount } = await supabase
+        .from("follows")
+        .select("id", { count: "exact", head: true })
+        .eq("following_id", user.id);
+      setFollowersCount(flwCount ?? 0);
 
       setLoading(false);
     }
@@ -272,6 +279,18 @@ export default function ProfilePage() {
                   }}
                 >
                   👥 ফলোয়িং: {followingCount}
+                </span>
+                <span
+                  style={{
+                    padding: "0.25rem 0.65rem",
+                    borderRadius: "999px",
+                    background: "#0f172a",
+                    border: "1px solid #38bdf8",
+                    color: "#38bdf8",
+                    fontSize: "0.78rem",
+                  }}
+                >
+                  ⭐ ফলোয়ার: {followersCount}
                 </span>
                 <Link
                   href="/moderation"
