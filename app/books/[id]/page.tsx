@@ -95,6 +95,11 @@ export default function BookDetailPage() {
   const [submittingComment, setSubmittingComment] = useState(false);
   const [commentError, setCommentError] = useState<string | null>(null);
 
+  // কমেন্ট এডিট স্টেট
+  const [editingCommentId, setEditingCommentId] = useState<string | null>(null);
+  const [editingCommentText, setEditingCommentText] = useState("");
+  const [savingComment, setSavingComment] = useState(false);
+
   // এডিট মোড স্টেট
   const [isEditing, setIsEditing] = useState(false);
   const [editTitle, setEditTitle] = useState("");
@@ -271,6 +276,42 @@ export default function BookDetailPage() {
       setCommentError(message);
     } finally {
       setSubmittingComment(false);
+    }
+  }
+
+  function startEditingComment(comment: CommentItem) {
+    setEditingCommentId(comment.id);
+    setEditingCommentText(comment.content);
+    setCommentError(null);
+  }
+
+  async function handleSaveCommentEdit(commentId: string) {
+    const trimmed = editingCommentText.trim();
+    if (!trimmed) return;
+    setSavingComment(true);
+    setCommentError(null);
+    try {
+      const { data, error: updateError } = await supabase
+        .from("comments")
+        .update({ content: trimmed })
+        .eq("id", commentId)
+        .select("id, book_id, author_name, content, user_id, created_at")
+        .single();
+
+      if (updateError) throw updateError;
+      setComments((prev) =>
+        prev.map((c) => (c.id === commentId ? (data as CommentItem) : c))
+      );
+      setEditingCommentId(null);
+      setEditingCommentText("");
+    } catch (err: unknown) {
+      const message =
+        err && typeof err === "object" && "message" in err
+          ? String((err as { message: unknown }).message)
+          : "কমেন্ট আপডেট করতে সমস্যা হয়েছে।";
+      setCommentError(message);
+    } finally {
+      setSavingComment(false);
     }
   }
 
@@ -942,8 +983,10 @@ export default function BookDetailPage() {
               ) : (
                 <div style={{ display: "grid", gap: "0.85rem" }}>
                   {comments.map((c) => {
-                    const canDeleteComment =
-                      isAuthor || Boolean(currentUserId && c.user_id && currentUserId === c.user_id);
+                    const isCommentOwner = Boolean(currentUserId && c.user_id && currentUserId === c.user_id);
+                    const canDeleteComment = isAuthor || isCommentOwner;
+                    const isEditingThis = editingCommentId === c.id;
+
                     return (
                       <div
                         key={c.id}
@@ -966,34 +1009,107 @@ export default function BookDetailPage() {
                           <strong style={{ color: activeTheme.accent, fontSize: "0.92rem" }}>
                             {c.author_name}
                           </strong>
-                          {canDeleteComment && (
-                            <button
-                              type="button"
-                              onClick={() => handleDeleteComment(c.id)}
-                              style={{
-                                background: "transparent",
-                                border: "none",
-                                color: "#ef4444",
-                                cursor: "pointer",
-                                fontSize: "0.8rem",
-                                padding: 0,
-                              }}
-                            >
-                              ডিলিট
-                            </button>
-                          )}
+                          <div style={{ display: "flex", gap: "0.75rem", alignItems: "center" }}>
+                            {isCommentOwner && !isEditingThis && (
+                              <button
+                                type="button"
+                                onClick={() => startEditingComment(c)}
+                                style={{
+                                  background: "transparent",
+                                  border: "none",
+                                  color: activeTheme.accent,
+                                  cursor: "pointer",
+                                  fontSize: "0.8rem",
+                                  padding: 0,
+                                }}
+                              >
+                                এডিট
+                              </button>
+                            )}
+                            {canDeleteComment && !isEditingThis && (
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteComment(c.id)}
+                                style={{
+                                  background: "transparent",
+                                  border: "none",
+                                  color: "#ef4444",
+                                  cursor: "pointer",
+                                  fontSize: "0.8rem",
+                                  padding: 0,
+                                }}
+                              >
+                                ডিলিট
+                              </button>
+                            )}
+                          </div>
                         </div>
-                        <p
-                          style={{
-                            margin: 0,
-                            color: activeTheme.text,
-                            fontSize: "0.95rem",
-                            lineHeight: 1.6,
-                            whiteSpace: "pre-wrap",
-                          }}
-                        >
-                          {c.content}
-                        </p>
+
+                        {isEditingThis ? (
+                          <div style={{ display: "grid", gap: "0.5rem", marginTop: "0.4rem" }}>
+                            <textarea
+                              rows={3}
+                              value={editingCommentText}
+                              onChange={(e) => setEditingCommentText(e.target.value)}
+                              style={{
+                                padding: "0.55rem 0.75rem",
+                                borderRadius: "8px",
+                                border: `1px solid ${activeTheme.border}`,
+                                background: activeTheme.card,
+                                color: activeTheme.text,
+                                fontSize: "0.92rem",
+                                resize: "vertical",
+                              }}
+                            />
+                            <div style={{ display: "flex", gap: "0.5rem" }}>
+                              <button
+                                type="button"
+                                disabled={savingComment}
+                                onClick={() => handleSaveCommentEdit(c.id)}
+                                style={{
+                                  padding: "0.35rem 0.85rem",
+                                  borderRadius: "6px",
+                                  border: "none",
+                                  background: "#22c55e",
+                                  color: "#052e16",
+                                  fontWeight: 700,
+                                  cursor: savingComment ? "not-allowed" : "pointer",
+                                  fontSize: "0.82rem",
+                                }}
+                              >
+                                {savingComment ? "সেভ হচ্ছে..." : "সেভ"}
+                              </button>
+                              <button
+                                type="button"
+                                disabled={savingComment}
+                                onClick={() => setEditingCommentId(null)}
+                                style={{
+                                  padding: "0.35rem 0.85rem",
+                                  borderRadius: "6px",
+                                  border: `1px solid ${activeTheme.border}`,
+                                  background: "transparent",
+                                  color: activeTheme.text,
+                                  cursor: "pointer",
+                                  fontSize: "0.82rem",
+                                }}
+                              >
+                                বাতিল
+                              </button>
+                            </div>
+                          </div>
+                        ) : (
+                          <p
+                            style={{
+                              margin: 0,
+                              color: activeTheme.text,
+                              fontSize: "0.95rem",
+                              lineHeight: 1.6,
+                              whiteSpace: "pre-wrap",
+                            }}
+                          >
+                            {c.content}
+                          </p>
+                        )}
                       </div>
                     );
                   })}
