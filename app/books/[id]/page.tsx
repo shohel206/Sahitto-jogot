@@ -15,6 +15,8 @@ interface Book {
   cover_url: string | null;
   likes_count?: number | null;
   views_count?: number | null;
+  series_title?: string | null;
+  chapter_number?: number | null;
   user_id?: string | null;
   created_at?: string;
 }
@@ -90,6 +92,9 @@ export default function BookDetailPage() {
   const [hasLiked, setHasLiked] = useState(false);
   const [isBookmarked, setIsBookmarked] = useState(false);
   const [bookmarkLoading, setBookmarkLoading] = useState(false);
+  const [seriesBooks, setSeriesBooks] = useState<
+    { id: string; title: string; chapter_number?: number | null }[]
+  >([]);
   const [error, setError] = useState<string | null>(null);
 
   // কমেন্ট স্টেট
@@ -151,13 +156,28 @@ export default function BookDetailPage() {
         const { data, error: fetchError } = await supabase
           .from("books")
           .select(
-            "id, title, author_name, category, content, cover_url, likes_count, views_count, user_id, created_at"
+            "id, title, author_name, category, content, cover_url, likes_count, views_count, series_title, chapter_number, user_id, created_at"
           )
           .eq("id", bookId)
           .single();
 
         if (fetchError) throw fetchError;
-        setBook(data as Book);
+        const loadedBook = data as Book;
+        setBook(loadedBook);
+
+        // একই সিরিজের অন্যান্য পর্ব লোড করা
+        if (loadedBook.series_title) {
+          const { data: relatedSeries } = await supabase
+            .from("books")
+            .select("id, title, chapter_number")
+            .eq("series_title", loadedBook.series_title)
+            .order("chapter_number", { ascending: true });
+          setSeriesBooks(
+            (relatedSeries as { id: string; title: string; chapter_number?: number | null }[]) ?? []
+          );
+        } else {
+          setSeriesBooks([]);
+        }
 
         // ভিউ কাউন্টার ১ বাড়ানো (RPC)
         supabase
@@ -863,6 +883,52 @@ export default function BookDetailPage() {
                     >
                       {book.content}
                     </div>
+
+                    {seriesBooks.length > 1 && (
+                      <div
+                        style={{
+                          marginTop: "2rem",
+                          padding: "1rem",
+                          borderRadius: "10px",
+                          background: activeTheme.bg,
+                          border: `1px solid ${activeTheme.border}`,
+                        }}
+                      >
+                        <div
+                          style={{
+                            fontSize: "0.9rem",
+                            fontWeight: 700,
+                            color: activeTheme.accent,
+                            marginBottom: "0.6rem",
+                          }}
+                        >
+                          ধারাবাহিক পর্বসমূহ: {book.series_title}
+                        </div>
+                        <div style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem" }}>
+                          {seriesBooks.map((item) => {
+                            const active = item.id === book.id;
+                            return (
+                              <Link
+                                key={item.id}
+                                href={`/books/${item.id}`}
+                                style={{
+                                  padding: "0.4rem 0.75rem",
+                                  borderRadius: "8px",
+                                  textDecoration: "none",
+                                  fontSize: "0.85rem",
+                                  fontWeight: active ? 700 : 500,
+                                  background: active ? activeTheme.accent : activeTheme.card,
+                                  color: active ? "#0f172a" : activeTheme.text,
+                                  border: `1px solid ${activeTheme.border}`,
+                                }}
+                              >
+                                পর্ব {item.chapter_number || 1}: {item.title}
+                              </Link>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
 
                     {isAuthor && (
                       <div
