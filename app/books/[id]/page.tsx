@@ -124,6 +124,8 @@ export default function BookDetailPage() {
   const [editingReplyId, setEditingReplyId] = useState<string | null>(null);
   const [editingReplyText, setEditingReplyText] = useState("");
   const [confirmDeleteReplyId, setConfirmDeleteReplyId] = useState<string | null>(null);
+  // কোন কোন কমেন্টের রিপ্লাই সেকশন খোলা আছে
+  const [openReplies, setOpenReplies] = useState<Record<string, boolean>>({});
 
   // বই ডিলিট কনফার্মেশন
   const [confirmDeleteBook, setConfirmDeleteBook] = useState(false);
@@ -908,53 +910,44 @@ export default function BookDetailPage() {
                           }}
                         />
                         <button
-                          type="button"
-                          onClick={() => handleSaveCommentEdit(c.id)}
-                          style={{
-                            padding: "0.45rem 0.85rem",
-                            borderRadius: "6px",
-                            border: "none",
-                            background: "#22c55e",
-                            color: "#052e16",
-                            fontWeight: 700,
-                            cursor: "pointer",
-                            fontSize: "0.82rem",
-                          }}
-                        >
-                          সেভ
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setEditingCommentId(null)}
-                          style={{
-                            padding: "0.45rem 0.7rem",
-                            borderRadius: "6px",
-                            border: `1px solid ${activeTheme.border}`,
-                            background: "transparent",
-                            color: activeTheme.text,
-                            cursor: "pointer",
-                            fontSize: "0.82rem",
-                          }}
-                        >
-                          বাতিল
-                        </button>
-                      </div>
-                    ) : (
-                      <p style={{ margin: 0, fontSize: "0.95rem", lineHeight: 1.6 }}>
-                        {c.content}
-                      </p>
-                    )}
+                    {/* রিপ্লাই টগল বাটন (ক্লিক করলে রিপ্লাই ও ইনপুট বক্স খুলবে) */}
+                    <div>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setOpenReplies((prev) => ({
+                            ...prev,
+                            [c.id]: !prev[c.id],
+                          }))
+                        }
+                        style={{
+                          background: "transparent",
+                          border: "none",
+                          color: activeTheme.accent,
+                          cursor: "pointer",
+                          fontSize: "0.8rem",
+                          padding: "0.15rem 0",
+                          fontWeight: 600,
+                        }}
+                      >
+                        {openReplies[c.id]
+                          ? "▲ রিপ্লাই লুকান"
+                          : (repliesByComment[c.id] || []).length > 0
+                          ? `💬 রিপ্লাই দেখুন (${(repliesByComment[c.id] || []).length})`
+                          : "↩ রিপ্লাই দিন"}
+                      </button>
+                    </div>
 
-                    {/* রিপ্লাই তালিকা */}
-                    {(repliesByComment[c.id] || []).length > 0 && (
+                    {/* রিপ্লাই তালিকা ও ইনপুট বক্স (শুধু টগল খোলা থাকলেই দেখাবে) */}
+                    {openReplies[c.id] && (
                       <div
                         style={{
-                          marginTop: "0.4rem",
+                          marginTop: "0.3rem",
                           paddingLeft: "0.85rem",
                           borderLeft: `2px solid ${activeTheme.border}`,
                           display: "flex",
                           flexDirection: "column",
-                          gap: "0.55rem",
+                          gap: "0.6rem",
                         }}
                       >
                         {(repliesByComment[c.id] || []).map((r) => {
@@ -967,7 +960,16 @@ export default function BookDetailPage() {
                           );
 
                           return (
-                            <div key={r.id} style={{ fontSize: "0.86rem" }}>
+                            <div
+                              key={r.id}
+                              style={{
+                                fontSize: "0.86rem",
+                                padding: "0.55rem 0.7rem",
+                                borderRadius: "8px",
+                                background: activeTheme.card,
+                                border: `1px solid ${activeTheme.border}`,
+                              }}
+                            >
                               <div
                                 style={{
                                   display: "flex",
@@ -1081,7 +1083,7 @@ export default function BookDetailPage() {
                                       padding: "0.3rem 0.55rem",
                                       borderRadius: "6px",
                                       border: `1px solid ${activeTheme.border}`,
-                                      background: activeTheme.card,
+                                      background: activeTheme.inputBg,
                                       color: activeTheme.text,
                                       fontSize: "0.82rem",
                                     }}
@@ -1122,48 +1124,48 @@ export default function BookDetailPage() {
                             </div>
                           );
                         })}
+
+                        {/* রিপ্লাই ইনপুট বক্স */}
+                        <div style={{ display: "flex", gap: "0.5rem", marginTop: "0.2rem" }}>
+                          <input
+                            type="text"
+                            placeholder="রিপ্লাই লিখুন..."
+                            value={replyDrafts[c.id] || ""}
+                            onChange={(e) =>
+                              setReplyDrafts((prev) => ({
+                                ...prev,
+                                [c.id]: e.target.value,
+                              }))
+                            }
+                            style={{
+                              flex: 1,
+                              padding: "0.45rem 0.7rem",
+                              borderRadius: "8px",
+                              border: `1px solid ${activeTheme.border}`,
+                              background: activeTheme.card,
+                              color: activeTheme.text,
+                              fontSize: "0.85rem",
+                            }}
+                          />
+                          <button
+                            type="button"
+                            onClick={() => handleAddReply(c.id)}
+                            style={{
+                              padding: "0.45rem 0.9rem",
+                              borderRadius: "8px",
+                              border: "none",
+                              background: activeTheme.accent,
+                              color: activeTheme.accentText,
+                              fontWeight: 700,
+                              cursor: "pointer",
+                              fontSize: "0.82rem",
+                            }}
+                          >
+                            রিপ্লাই
+                          </button>
+                        </div>
                       </div>
                     )}
-
-                    {/* রিপ্লাই ইনপুট বক্স */}
-                    <div style={{ display: "flex", gap: "0.5rem", marginTop: "0.25rem" }}>
-                      <input
-                        type="text"
-                        placeholder="রিপ্লাই লিখুন..."
-                        value={replyDrafts[c.id] || ""}
-                        onChange={(e) =>
-                          setReplyDrafts((prev) => ({
-                            ...prev,
-                            [c.id]: e.target.value,
-                          }))
-                        }
-                        style={{
-                          flex: 1,
-                          padding: "0.45rem 0.7rem",
-                          borderRadius: "8px",
-                          border: `1px solid ${activeTheme.border}`,
-                          background: activeTheme.card,
-                          color: activeTheme.text,
-                          fontSize: "0.85rem",
-                        }}
-                      />
-                      <button
-                        type="button"
-                        onClick={() => handleAddReply(c.id)}
-                        style={{
-                          padding: "0.45rem 0.9rem",
-                          borderRadius: "8px",
-                          border: "none",
-                          background: activeTheme.accent,
-                          color: activeTheme.accentText,
-                          fontWeight: 700,
-                          cursor: "pointer",
-                          fontSize: "0.82rem",
-                        }}
-                      >
-                        রিপ্লাই
-                      </button>
-                    </div>
                   </div>
                 );
               })
