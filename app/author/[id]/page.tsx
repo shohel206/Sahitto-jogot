@@ -39,13 +39,13 @@ export default function AuthorProfilePage() {
         const me = userData.user;
         if (me) {
           setCurrentUserId(me.id);
-          // যদি লেখক নিজেই নিজের পাবলিক প্রোফাইল দেখেন, তবে সরাসরি metadata থেকে ছবি নেওয়া
           if (me.id === authorId && me.user_metadata?.avatar_url) {
             setAuthorAvatarUrl(String(me.user_metadata.avatar_url));
           }
         }
 
-        // পাবলিক profiles টেবিল থেকে full_name, display_name ও avatar_url আনা
+        let resolvedName: string | null = null;
+
         const { data: profileData } = await supabase
           .from("profiles")
           .select("avatar_url, full_name, display_name")
@@ -56,13 +56,12 @@ export default function AuthorProfilePage() {
           if (profileData.avatar_url) {
             setAuthorAvatarUrl(String(profileData.avatar_url));
           }
-          const resolvedName = profileData.full_name || profileData.display_name;
-          if (resolvedName) {
-            setAuthorName(String(resolvedName));
+          const pName = profileData.full_name || profileData.display_name;
+          if (pName && String(pName).trim() && String(pName).trim() !== "পাঠক/লেখক") {
+            resolvedName = String(pName).trim();
           }
         }
 
-        // লেখকের সব গল্প লোড করা
         const { data: booksData } = await supabase
           .from("books")
           .select("id, title, category, author_name, likes_count, created_at")
@@ -71,18 +70,36 @@ export default function AuthorProfilePage() {
 
         const list = (booksData as AuthorBook[]) ?? [];
         setBooks(list);
+        let resolvedNameFromSources: string | null = null;
         if (list.length > 0 && list[0].author_name && !profileData?.full_name && !profileData?.display_name) {
+          resolvedNameFromSources = list[0].author_name;
           setAuthorName(list[0].author_name);
         }
 
+        // profiles ও books-এ নাম না পেলে comments টেবিল থেকে author_name আনা
+        if (!profileData?.full_name && !profileData?.display_name && !resolvedNameFromSources) {
+          const { data: commentData } = await supabase
+            .from("comments")
+            .select("author_name")
+            .eq("user_id", authorId)
+            .not("author_name", "is", null)
+            .order("created_at", { ascending: false })
+            .limit(1)
+            .maybeSingle();
+
+          if (commentData?.author_name && String(commentData.author_name).trim() !== "পাঠক") {
+            setAuthorName(String(commentData.author_name).trim());
+          }
+        }
+
         // ফলোয়ার সংখ্যা লোড করা
+
         const { count: fCount } = await supabase
           .from("follows")
           .select("id", { count: "exact", head: true })
           .eq("following_id", authorId);
         setFollowersCount(fCount ?? 0);
 
-        // আমি ফলো করেছি কি না চেক করা
         if (me && me.id !== authorId) {
           const { data: myFollow } = await supabase
             .from("follows")
@@ -264,7 +281,6 @@ export default function AuthorProfilePage() {
         )}
       </div>
 
-      {/* প্রোফাইল ছবি বড়ো করে দেখার পপ-আপ */}
       {showAvatarModal && authorAvatarUrl && (
         <div
           onClick={() => setShowAvatarModal(false)}
