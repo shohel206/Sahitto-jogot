@@ -1,5 +1,73 @@
 
-// ... existing code ...
+"use client";
+
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import { useParams, useRouter } from "next/navigation";
+import { supabase } from "@/lib/supabase";
+
+interface Book {
+  id: string;
+  title: string;
+  author_name: string | null;
+  content: string | null;
+  cover_url: string | null;
+  user_id?: string | null;
+  created_at?: string;
+}
+
+type ReaderTheme = "dark" | "light" | "sepia";
+
+const THEMES: Record<
+  ReaderTheme,
+  {
+    bg: string;
+    card: string;
+    text: string;
+    title: string;
+    accent: string;
+    border: string;
+    muted: string;
+  }
+> = {
+  dark: {
+    bg: "#0f172a",
+    card: "#1e293b",
+    text: "#e2e8f0",
+    title: "#f8fafc",
+    accent: "#38bdf8",
+    border: "#334155",
+    muted: "#94a3b8",
+  },
+  light: {
+    bg: "#f1f5f9",
+    card: "#ffffff",
+    text: "#1e293b",
+    title: "#0f172a",
+    accent: "#0284c7",
+    border: "#cbd5e1",
+    muted: "#64748b",
+  },
+  sepia: {
+    bg: "#f4ecd8",
+    card: "#fbf5e6",
+    text: "#433422",
+    title: "#2b2114",
+    accent: "#b45309",
+    border: "#d6c5a3",
+    muted: "#7c684e",
+  },
+};
+
+export default function BookDetailPage() {
+  const params = useParams();
+  const router = useRouter();
+  const bookId = String(params?.id || "");
+
+  const [book, setBook] = useState<Book | null>(null);
+  const [currentUserId, setCurrentUserId] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [deleting, setDeleting] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -14,7 +82,55 @@
   // রিডার মোড স্টেট
   const [fontSize, setFontSize] = useState<number>(18);
   const [theme, setTheme] = useState<ReaderTheme>("dark");
-// ... existing code ...
+
+  useEffect(() => {
+    supabase.auth.getUser().then(({ data }) => {
+      setCurrentUserId(data.user?.id ?? null);
+    });
+  }, []);
+
+  useEffect(() => {
+    async function loadBook() {
+      if (!bookId) return;
+      setLoading(true);
+      setError(null);
+      try {
+        const { data, error: fetchError } = await supabase
+          .from("books")
+          .select("id, title, author_name, content, cover_url, user_id, created_at")
+          .eq("id", bookId)
+          .single();
+
+        if (fetchError) throw fetchError;
+        setBook(data as Book);
+      } catch (err: unknown) {
+        const message =
+          err && typeof err === "object" && "message" in err
+            ? String((err as { message: unknown }).message)
+            : "গল্পটি লোড করতে সমস্যা হয়েছে।";
+        setError(message);
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    loadBook();
+  }, [bookId]);
+
+  async function handleCopy() {
+    if (!book) return;
+    const textToCopy = `${book.title}\nলেখক: ${book.author_name || "অজানা লেখক"}\n\n${book.content || ""}`;
+    try {
+      await navigator.clipboard.writeText(textToCopy);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      const textarea = document.createElement("textarea");
+      textarea.value = textToCopy;
+      document.body.appendChild(textarea);
+      textarea.select();
+      document.execCommand("copy");
+      document.body.removeChild(textarea);
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     }
@@ -60,8 +176,202 @@
     }
   }
 
+  async function handleDelete() {
+    if (!book) return;
+    setDeleting(true);
+    setError(null);
+    try {
+      const { error: deleteError } = await supabase
+        .from("books")
+        .delete()
+        .eq("id", book.id);
+
+      if (deleteError) throw deleteError;
+      router.push("/");
+      router.refresh();
+    } catch (err: unknown) {
+      const message =
+        err && typeof err === "object" && "message" in err
+          ? String((err as { message: unknown }).message)
+          : "ডিলিট করতে সমস্যা হয়েছে।";
+      setError(message);
+      setDeleting(false);
+      setConfirmDelete(false);
+    }
+  }
+
   const isAuthor = Boolean(currentUserId && book?.user_id && currentUserId === book.user_id);
-// ... existing code ...
+  const activeTheme = THEMES[theme];
+
+  return (
+    <main
+      style={{
+        minHeight: "100vh",
+        background: activeTheme.bg,
+        color: activeTheme.text,
+        paddingTop: "4.5rem",
+        paddingBottom: "2.5rem",
+        paddingLeft: "1rem",
+        paddingRight: "1rem",
+        transition: "background 0.2s, color 0.2s",
+      }}
+    >
+      {/* সবসময় স্ক্রিনের ওপরে ফিক্সড থাকা রিডার কন্ট্রোল বার */}
+      <div
+        style={{
+          position: "fixed",
+          top: 0,
+          left: 0,
+          right: 0,
+          zIndex: 50,
+          background: activeTheme.card,
+          borderBottom: `1px solid ${activeTheme.border}`,
+          padding: "0.6rem 1rem",
+          boxShadow: "0 2px 10px rgba(0,0,0,0.15)",
+        }}
+      >
+        <div
+          style={{
+            maxWidth: "780px",
+            margin: "0 auto",
+            display: "flex",
+            flexWrap: "wrap",
+            gap: "0.5rem",
+            justifyContent: "space-between",
+            alignItems: "center",
+          }}
+        >
+          <Link
+            href="/"
+            style={{
+              color: activeTheme.accent,
+              textDecoration: "none",
+              fontSize: "0.9rem",
+              fontWeight: 600,
+            }}
+          >
+            ← হোম
+          </Link>
+
+          <div style={{ display: "flex", flexWrap: "wrap", gap: "0.4rem", alignItems: "center" }}>
+            <button
+              type="button"
+              onClick={() => setFontSize((s) => Math.max(14, s - 2))}
+              style={{
+                padding: "0.3rem 0.6rem",
+                borderRadius: "6px",
+                border: `1px solid ${activeTheme.border}`,
+                background: activeTheme.bg,
+                color: activeTheme.text,
+                cursor: "pointer",
+                fontWeight: 700,
+                fontSize: "0.85rem",
+              }}
+            >
+              A-
+            </button>
+            <button
+              type="button"
+              onClick={() => setFontSize((s) => Math.min(28, s + 2))}
+              style={{
+                padding: "0.3rem 0.6rem",
+                borderRadius: "6px",
+                border: `1px solid ${activeTheme.border}`,
+                background: activeTheme.bg,
+                color: activeTheme.text,
+                cursor: "pointer",
+                fontWeight: 700,
+                fontSize: "0.85rem",
+              }}
+            >
+              A+
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setTheme("dark")}
+              style={{
+                padding: "0.3rem 0.6rem",
+                borderRadius: "6px",
+                border: `1px solid ${theme === "dark" ? activeTheme.accent : activeTheme.border}`,
+                background: "#0f172a",
+                color: "#f8fafc",
+                cursor: "pointer",
+                fontSize: "0.8rem",
+              }}
+            >
+              ডার্ক
+            </button>
+            <button
+              type="button"
+              onClick={() => setTheme("light")}
+              style={{
+                padding: "0.3rem 0.6rem",
+                borderRadius: "6px",
+                border: `1px solid ${theme === "light" ? activeTheme.accent : activeTheme.border}`,
+                background: "#ffffff",
+                color: "#0f172a",
+                cursor: "pointer",
+                fontSize: "0.8rem",
+              }}
+            >
+              লাইট
+            </button>
+            <button
+              type="button"
+              onClick={() => setTheme("sepia")}
+              style={{
+                padding: "0.3rem 0.6rem",
+                borderRadius: "6px",
+                border: `1px solid ${theme === "sepia" ? activeTheme.accent : activeTheme.border}`,
+                background: "#f4ecd8",
+                color: "#433422",
+                cursor: "pointer",
+                fontSize: "0.8rem",
+              }}
+            >
+              সেপিয়া
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div style={{ maxWidth: "780px", margin: "0 auto" }}>
+        {loading ? (
+          <p style={{ color: activeTheme.muted, textAlign: "center", marginTop: "2rem" }}>
+            গল্পটি লোড হচ্ছে...
+          </p>
+        ) : error ? (
+          <p style={{ color: "#ef4444", textAlign: "center", marginTop: "2rem" }}>
+            এরর: {error}
+          </p>
+        ) : !book ? (
+          <p style={{ color: activeTheme.muted, textAlign: "center", marginTop: "2rem" }}>
+            গল্পটি পাওয়া যায়নি।
+          </p>
+        ) : (
+          <article
+            style={{
+              background: activeTheme.card,
+              border: `1px solid ${activeTheme.border}`,
+              borderRadius: "14px",
+              overflow: "hidden",
+              boxShadow: "0 4px 20px rgba(0,0,0,0.12)",
+            }}
+          >
+            {book.cover_url && !isEditing && (
+              <img
+                src={book.cover_url}
+                alt={book.title}
+                style={{
+                  width: "100%",
+                  maxHeight: "340px",
+                  objectFit: "cover",
+                  display: "block",
+                }}
+              />
+            )}
+
             <div style={{ padding: "1.5rem" }}>
               {isEditing ? (
                 <form onSubmit={handleSaveEdit} style={{ display: "grid", gap: "1rem" }}>
@@ -172,63 +482,148 @@
                   >
                     {book.title}
                   </h1>
-// ... existing code ...
-              {isAuthor && (
-                <div
-                  style={{
-                    marginTop: "2rem",
-                    paddingTop: "1rem",
-                    borderTop: `1px solid ${activeTheme.border}`,
-                    display: "flex",
-                    flexWrap: "wrap",
-                    gap: "0.75rem",
-                    alignItems: "center",
-                    justifyContent: "flex-end",
-                  }}
-                >
-                  {!confirmDelete ? (
-                    <>
-                      <button
-                        type="button"
-                        onClick={startEditing}
-                        style={{
-                          padding: "0.55rem 1rem",
-                          borderRadius: "8px",
-                          border: `1px solid ${activeTheme.accent}`,
-                          background: "transparent",
-                          color: activeTheme.accent,
-                          cursor: "pointer",
-                          fontSize: "0.9rem",
-                          fontWeight: 600,
-                        }}
-                      >
-                        এডিট করুন
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setConfirmDelete(true)}
-                        style={{
-                          padding: "0.55rem 1rem",
-                          borderRadius: "8px",
-                          border: "1px solid #ef4444",
-                          background: "transparent",
-                          color: "#ef4444",
-                          cursor: "pointer",
-                          fontSize: "0.9rem",
-                          fontWeight: 600,
-                        }}
-                      >
-                        গল্পটি ডিলিট করুন
-                      </button>
-                    </>
-                  ) : (
-// ... existing code ...
-                    </>
+
+                  <div
+                    style={{
+                      display: "flex",
+                      flexWrap: "wrap",
+                      gap: "0.75rem",
+                      justifyContent: "space-between",
+                      alignItems: "center",
+                      paddingBottom: "1rem",
+                      marginBottom: "1.25rem",
+                      borderBottom: `1px solid ${activeTheme.border}`,
+                    }}
+                  >
+                    <p style={{ margin: 0, color: activeTheme.accent, fontSize: "0.95rem" }}>
+                      লেখক: {book.author_name || "অজানা লেখক"}
+                    </p>
+
+                    <button
+                      type="button"
+                      onClick={handleCopy}
+                      style={{
+                        padding: "0.45rem 0.9rem",
+                        borderRadius: "8px",
+                        border: `1px solid ${copied ? "#22c55e" : activeTheme.border}`,
+                        background: copied ? "#22c55e" : "transparent",
+                        color: copied ? "#052e16" : activeTheme.text,
+                        cursor: "pointer",
+                        fontSize: "0.85rem",
+                        fontWeight: 600,
+                      }}
+                    >
+                      {copied ? "কপি হয়েছে!" : "লেখা কপি করুন"}
+                    </button>
+                  </div>
+
+                  <div
+                    style={{
+                      fontSize: `${fontSize}px`,
+                      lineHeight: 1.9,
+                      whiteSpace: "pre-wrap",
+                      color: activeTheme.text,
+                    }}
+                  >
+                    {book.content}
+                  </div>
+
+                  {isAuthor && (
+                    <div
+                      style={{
+                        marginTop: "2rem",
+                        paddingTop: "1rem",
+                        borderTop: `1px solid ${activeTheme.border}`,
+                        display: "flex",
+                        flexWrap: "wrap",
+                        gap: "0.75rem",
+                        alignItems: "center",
+                        justifyContent: "flex-end",
+                      }}
+                    >
+                      {!confirmDelete ? (
+                        <>
+                          <button
+                            type="button"
+                            onClick={startEditing}
+                            style={{
+                              padding: "0.55rem 1rem",
+                              borderRadius: "8px",
+                              border: `1px solid ${activeTheme.accent}`,
+                              background: "transparent",
+                              color: activeTheme.accent,
+                              cursor: "pointer",
+                              fontSize: "0.9rem",
+                              fontWeight: 600,
+                            }}
+                          >
+                            এডিট করুন
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDelete(true)}
+                            style={{
+                              padding: "0.55rem 1rem",
+                              borderRadius: "8px",
+                              border: "1px solid #ef4444",
+                              background: "transparent",
+                              color: "#ef4444",
+                              cursor: "pointer",
+                              fontSize: "0.9rem",
+                              fontWeight: 600,
+                            }}
+                          >
+                            গল্পটি ডিলিট করুন
+                          </button>
+                        </>
+                      ) : (
+                        <>
+                          <span style={{ color: activeTheme.muted, fontSize: "0.9rem" }}>
+                            আপনি কি নিশ্চিতভাবে ডিলিট করতে চান?
+                          </span>
+                          <button
+                            type="button"
+                            onClick={handleDelete}
+                            disabled={deleting}
+                            style={{
+                              padding: "0.5rem 0.95rem",
+                              borderRadius: "8px",
+                              border: "none",
+                              background: "#ef4444",
+                              color: "#ffffff",
+                              cursor: deleting ? "not-allowed" : "pointer",
+                              fontWeight: 700,
+                              fontSize: "0.88rem",
+                            }}
+                          >
+                            {deleting ? "ডিলিট হচ্ছে..." : "হ্যাঁ, ডিলিট করুন"}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDelete(false)}
+                            disabled={deleting}
+                            style={{
+                              padding: "0.5rem 0.9rem",
+                              borderRadius: "8px",
+                              border: `1px solid ${activeTheme.border}`,
+                              background: "transparent",
+                              color: activeTheme.text,
+                              cursor: "pointer",
+                              fontSize: "0.88rem",
+                            }}
+                          >
+                            বাতিল
+                          </button>
+                        </>
+                      )}
+                    </div>
                   )}
-                </div>
-              )}
                 </>
               )}
             </div>
           </article>
-// ... existing code ...
+        )}
+      </div>
+    </main>
+  );
+}
