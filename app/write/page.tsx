@@ -1,20 +1,43 @@
 
-// ... existing code ...
+"use client";
+
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { supabase } from "@/lib/supabase";
+
+const CATEGORIES = ["গল্প", "উপন্যাস", "কবিতা", "প্রবন্ধ", "হরর", "থ্রিলার", "অন্যান্য"];
+
+interface DraftSummary {
+  id: string;
+  title: string;
+  updated_at: string;
+}
+
+export default function WritePage() {
+  const router = useRouter();
+  const [userId, setUserId] = useState<string | null>(null);
+  const [title, setTitle] = useState("");
+  const [authorName, setAuthorName] = useState("");
   const [seriesTitle, setSeriesTitle] = useState("");
   const [chapterNumber, setChapterNumber] = useState("1");
   const [category, setCategory] = useState("গল্প");
   const [tags, setTags] = useState("");
   const [content, setContent] = useState("");
   const [draftId, setDraftId] = useState<string | null>(null);
-  const [drafts, setDrafts] = useState<{ id: string; title: string; updated_at: string }[]>([]);
+  const [drafts, setDrafts] = useState<DraftSummary[]>([]);
   const [coverFile, setCoverFile] = useState<File | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [success, setSuccess] = useState<string | null>(null);
+
   async function refreshDrafts(uid: string) {
     const { data: draftRows } = await supabase
       .from("drafts")
       .select("id, title, updated_at")
       .eq("user_id", uid)
       .order("updated_at", { ascending: false });
-    setDrafts((draftRows as { id: string; title: string; updated_at: string }[]) ?? []);
+    setDrafts((draftRows as DraftSummary[]) ?? []);
   }
 
   useEffect(() => {
@@ -95,70 +118,36 @@
     }
     await refreshDrafts(userId);
   }
-        const { data: draftRows } = await supabase
-          .from("drafts")
-          .select("id, title, updated_at")
-          .eq("user_id", data.user.id)
-          .order("updated_at", { ascending: false });
-        setDrafts((draftRows as { id: string; title: string; updated_at: string }[]) ?? []);
-      }
-    });
-  }, [router]);
 
-  async function handleSaveDraft() {
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
     if (!userId) return;
+
     setLoading(true);
     setError(null);
     setSuccess(null);
-    try {
-      const payload = {
-        user_id: userId,
-        title: title.trim() || "শিরোনামহীন ড্রাফট",
-        author_name: authorName.trim(),
-        series_title: seriesTitle.trim() || null,
-        chapter_number: Math.max(1, Number(chapterNumber) || 1),
-        category,
-        tags: tags.trim() || null,
-        content,
-        updated_at: new Date().toISOString(),
-      };
-      if (draftId) {
-        const { error: updErr } = await supabase.from("drafts").update(payload).eq("id", draftId);
-        if (updErr) throw updErr;
-      } else {
-        const { data, error: insErr } = await supabase
-          .from("drafts")
-          .insert(payload)
-          .select("id")
-          .single();
-        if (insErr) throw insErr;
-        setDraftId(data.id);
-      }
-      setSuccess("ড্রাফট সেভ হয়েছে!");
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "ড্রাফট সেভ করতে সমস্যা হয়েছে।");
-    } finally {
-      setLoading(false);
-    }
-  }
 
-  async function handleLoadDraft(id: string) {
-    const { data } = await supabase.from("drafts").select("*").eq("id", id).single();
-    if (!data) return;
-    setDraftId(data.id);
-    setTitle(data.title || "");
-    setAuthorName(data.author_name || authorName);
-    setSeriesTitle(data.series_title || "");
-    setChapterNumber(String(data.chapter_number || 1));
-    setCategory(data.category || "গল্প");
-    setTags(data.tags || "");
-    setContent(data.content || "");
-    setSuccess("ড্রাফট লোড হয়েছে।");
-  }
-// ... existing code ...
+    try {
+      let coverUrl: string | null = null;
+
+      if (coverFile) {
+        const ext = coverFile.name.split(".").pop() || "jpg";
+        const filePath = `${userId}/${Date.now()}.${ext}`;
+        const { error: uploadError } = await supabase.storage
+          .from("book-covers")
+          .upload(filePath, coverFile);
+
+        if (uploadError) throw uploadError;
+
+        const { data: publicUrlData } = supabase.storage
+          .from("book-covers")
+          .getPublicUrl(filePath);
+        coverUrl = publicUrlData.publicUrl;
+      }
+
       const { error: insertError } = await supabase.from("books").insert({
-        title,
-        author_name: authorName,
+        title: title.trim(),
+        author_name: authorName.trim(),
         series_title: seriesTitle.trim() || null,
         chapter_number: Math.max(1, Number(chapterNumber) || 1),
         category,
@@ -169,10 +158,29 @@
       });
 
       if (insertError) throw insertError;
+
       if (draftId) {
         await supabase.from("drafts").delete().eq("id", draftId);
       }
-// ... existing code ...
+
+      setSuccess("আপনার লেখা সফলভাবে প্রকাশিত হয়েছে!");
+      setTimeout(() => {
+        router.push("/");
+      }, 900);
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "লেখা প্রকাশ করতে সমস্যা হয়েছে।");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    <main style={{ minHeight: "100vh", background: "#0f172a", color: "#f8fafc", padding: "1.5rem" }}>
+      <div style={{ maxWidth: "680px", margin: "0 auto" }}>
+        <Link href="/" style={{ color: "#38bdf8", textDecoration: "none", fontSize: "0.9rem" }}>
+          ← হোমে ফিরুন
+        </Link>
+
         <h1 style={{ margin: "0.5rem 0 1.25rem", fontSize: "1.5rem" }}>
           নতুন লেখা / বই প্রকাশ করুন
         </h1>
@@ -231,7 +239,109 @@
         )}
 
         <form
-// ... existing code ...
+          onSubmit={handleSubmit}
+          style={{
+            background: "#1e293b",
+            border: "1px solid #334155",
+            borderRadius: "12px",
+            padding: "1.5rem",
+            display: "grid",
+            gap: "1rem",
+          }}
+        >
+          <label style={{ display: "grid", gap: "0.35rem", fontSize: "0.9rem" }}>
+            শিরোনাম
+            <input
+              type="text"
+              required
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              placeholder="গল্প বা বইয়ের শিরোনাম"
+              style={{
+                padding: "0.7rem 0.8rem",
+                borderRadius: "8px",
+                border: "1px solid #475569",
+                background: "#0f172a",
+                color: "#f8fafc",
+              }}
+            />
+          </label>
+
+          <label style={{ display: "grid", gap: "0.35rem", fontSize: "0.9rem" }}>
+            লেখকের নাম
+            <input
+              type="text"
+              required
+              value={authorName}
+              onChange={(e) => setAuthorName(e.target.value)}
+              placeholder="আপনার নাম"
+              style={{
+                padding: "0.7rem 0.8rem",
+                borderRadius: "8px",
+                border: "1px solid #475569",
+                background: "#0f172a",
+                color: "#f8fafc",
+              }}
+            />
+          </label>
+
+          <div style={{ display: "grid", gridTemplateColumns: "2fr 1fr", gap: "0.75rem" }}>
+            <label style={{ display: "grid", gap: "0.35rem", fontSize: "0.9rem" }}>
+              সিরিজের নাম (ঐচ্ছিক)
+              <input
+                type="text"
+                value={seriesTitle}
+                onChange={(e) => setSeriesTitle(e.target.value)}
+                placeholder="যেমন: রাতের ডায়েরি"
+                style={{
+                  padding: "0.7rem 0.8rem",
+                  borderRadius: "8px",
+                  border: "1px solid #475569",
+                  background: "#0f172a",
+                  color: "#f8fafc",
+                }}
+              />
+            </label>
+
+            <label style={{ display: "grid", gap: "0.35rem", fontSize: "0.9rem" }}>
+              পর্ব নম্বর
+              <input
+                type="number"
+                min={1}
+                value={chapterNumber}
+                onChange={(e) => setChapterNumber(e.target.value)}
+                style={{
+                  padding: "0.7rem 0.8rem",
+                  borderRadius: "8px",
+                  border: "1px solid #475569",
+                  background: "#0f172a",
+                  color: "#f8fafc",
+                }}
+              />
+            </label>
+          </div>
+
+          <label style={{ display: "grid", gap: "0.35rem", fontSize: "0.9rem" }}>
+            ক্যাটাগরি
+            <select
+              value={category}
+              onChange={(e) => setCategory(e.target.value)}
+              style={{
+                padding: "0.7rem 0.8rem",
+                borderRadius: "8px",
+                border: "1px solid #475569",
+                background: "#0f172a",
+                color: "#f8fafc",
+              }}
+            >
+              {CATEGORIES.map((cat) => (
+                <option key={cat} value={cat}>
+                  {cat}
+                </option>
+              ))}
+            </select>
+          </label>
+
           <label style={{ display: "grid", gap: "0.35rem", fontSize: "0.9rem" }}>
             ট্যাগ / কি-ওয়ার্ড (কমা দিয়ে লিখুন, ঐচ্ছিক)
             <input
@@ -251,7 +361,37 @@
 
           <label style={{ display: "grid", gap: "0.35rem", fontSize: "0.9rem" }}>
             কভার ছবি (ঐচ্ছিক)
-// ... existing code ...
+            <input
+              type="file"
+              accept="image/*"
+              onChange={(e) => setCoverFile(e.target.files?.[0] ?? null)}
+              style={{ color: "#cbd5e1" }}
+            />
+          </label>
+
+          <label style={{ display: "grid", gap: "0.35rem", fontSize: "0.9rem" }}>
+            লেখা
+            <textarea
+              required
+              rows={12}
+              value={content}
+              onChange={(e) => setContent(e.target.value)}
+              placeholder="এখানে আপনার গল্প, কবিতা বা প্রবন্ধ লিখুন..."
+              style={{
+                padding: "0.75rem 0.85rem",
+                borderRadius: "8px",
+                border: "1px solid #475569",
+                background: "#0f172a",
+                color: "#f8fafc",
+                lineHeight: 1.7,
+                resize: "vertical",
+              }}
+            />
+          </label>
+
+          {error && <p style={{ margin: 0, color: "#fca5a5", fontSize: "0.9rem" }}>{error}</p>}
+          {success && <p style={{ margin: 0, color: "#86efac", fontSize: "0.9rem" }}>{success}</p>}
+
           <div style={{ display: "flex", gap: "0.75rem", flexWrap: "wrap" }}>
             <button
               type="submit"
