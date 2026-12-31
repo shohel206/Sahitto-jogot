@@ -157,12 +157,19 @@ export default function BookDetailPage() {
       <div style={{ maxWidth: "740px", margin: "0 auto" }}>
         <div
           style={{
+            position: "sticky",
+            top: 0,
+            zIndex: 20,
+            background: activeTheme.bg,
+            borderBottom: `1px solid ${activeTheme.border}`,
+            padding: "0.75rem 0",
             display: "flex",
             flexWrap: "wrap",
             justifyContent: "space-between",
             alignItems: "center",
             gap: "0.75rem",
             marginBottom: "1.25rem",
+            transition: "background 0.25s ease",
           }}
         >
           <Link
