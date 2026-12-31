@@ -86,63 +86,59 @@ export default function MessagesInboxPage() {
         }
 
         const partnerIds = Array.from(latestByPartner.keys());
-        if (partnerIds.length === 0) {
-          if (isMounted) setConversations([]);
-          return;
-        }
+        if (partnerIds.length > 0) {
+          const nameMap = new Map<string, string>();
+          const avatarMap = new Map<string, string | null>();
 
-        const nameMap = new Map<string, string>();
-        const avatarMap = new Map<string, string | null>();
+          const { data: profs } = await supabase
+            .from("profiles")
+            .select("id, full_name, display_name, avatar_url")
+            .in("id", partnerIds);
 
-        const { data: profs } = await supabase
-          .from("profiles")
-          .select("id, full_name, display_name, avatar_url")
-          .in("id", partnerIds);
-
-        for (const p of profs ?? []) {
-          const pName = (p.full_name || p.display_name || "").trim();
-          if (pName && pName !== "পাঠক/লেখক") {
-            nameMap.set(p.id, pName);
+          for (const p of profs ?? []) {
+            const pName = (p.full_name || p.display_name || "").trim();
+            if (pName && pName !== "পাঠক/লেখক") {
+              nameMap.set(p.id, pName);
+            }
+            avatarMap.set(p.id, p.avatar_url || null);
           }
-          avatarMap.set(p.id, p.avatar_url || null);
-        }
 
-        const missingIds = partnerIds.filter((id) => !nameMap.has(id));
-        if (missingIds.length > 0) {
-          const { data: commentProfs } = await supabase
-            .from("comments")
-            .select("user_id, author_name, created_at")
-            .in("user_id", missingIds)
-            .not("author_name", "is", null)
-            .order("created_at", { ascending: false });
+          const missingIds = partnerIds.filter((id) => !nameMap.has(id));
+          if (missingIds.length > 0) {
+            const { data: commentProfs } = await supabase
+              .from("comments")
+              .select("user_id, author_name, created_at")
+              .in("user_id", missingIds)
+              .not("author_name", "is", null)
+              .order("created_at", { ascending: false });
 
-          for (const c of commentProfs ?? []) {
-            const cName = (c.author_name || "").trim();
-            if (cName && cName !== "পাঠক" && !nameMap.has(c.user_id)) {
-              nameMap.set(c.user_id, cName);
+            for (const c of commentProfs ?? []) {
+              const cName = (c.author_name || "").trim();
+              if (cName && cName !== "পাঠক" && !nameMap.has(c.user_id)) {
+                nameMap.set(c.user_id, cName);
+              }
             }
           }
-        }
 
-        const items: ConversationItem[] = partnerIds.map((partnerId) => {
-          const lastMsg = latestByPartner.get(partnerId)!;
-          return {
-            partnerId,
-            partnerName: nameMap.get(partnerId) || "লেখক",
-            partnerAvatar: avatarMap.get(partnerId) ?? null,
-            lastMessage: lastMsg.content,
-            lastTime: lastMsg.created_at,
-            unreadCount: unreadByPartner.get(partnerId) ?? 0,
-            lastSentByMe: lastMsg.sender_id === me.id,
-            lastSeenByPartner: Boolean(lastMsg.read_at),
-          };
-        });
+          const items: ConversationItem[] = partnerIds.map((partnerId) => {
+            const lastMsg = latestByPartner.get(partnerId)!;
+            return {
+              partnerId,
+              partnerName: nameMap.get(partnerId) || "লেখক",
+              partnerAvatar: avatarMap.get(partnerId) ?? null,
+              lastMessage: lastMsg.content,
+              lastTime: lastMsg.created_at,
+              unreadCount: unreadByPartner.get(partnerId) ?? 0,
+              lastSentByMe: lastMsg.sender_id === me.id,
+              lastSeenByPartner: Boolean(lastMsg.read_at),
+            };
+          });
 
-        if (isMounted) {
+          if (isMounted) {
           setConversations(items);
         }
 
-        channel = supabase
+        const nextChannel = supabase
           .channel(`inbox-${me.id}`)
           .on(
             "postgres_changes",
@@ -237,8 +233,10 @@ export default function MessagesInboxPage() {
                 );
               }
             }
-          )
-          .subscribe();
+          );
+
+        channel = nextChannel;
+        nextChannel.subscribe();
       } catch (err: unknown) {
         if (isMounted) {
           setError(err instanceof Error ? err.message : "ইনবক্স লোড করতে সমস্যা হয়েছে।");
