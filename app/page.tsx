@@ -209,6 +209,21 @@ export default function HomePage() {
                 >
                   প্রোফাইল
                 </Link>
+                <Link
+                  href="/messages"
+                  style={{
+                    padding: "0.55rem 0.9rem",
+                    borderRadius: "8px",
+                    border: "1px solid #38bdf8",
+                    background: "rgba(56, 189, 248, 0.12)",
+                    color: "#38bdf8",
+                    textDecoration: "none",
+                    fontWeight: 700,
+                    fontSize: "0.9rem",
+                  }}
+                >
+                  💬 মেসেজ
+                </Link>
                 <button
                   type="button"
                   onClick={handleSignOut}
