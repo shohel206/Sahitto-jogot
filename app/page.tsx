@@ -10,17 +10,20 @@ interface Book {
   id: string;
   title: string;
   author_name: string | null;
+  category?: string | null;
   content: string | null;
   cover_url: string | null;
   created_at?: string;
 }
 
 const PAGE_SIZE = 12;
+const CATEGORIES = ["সব", "গল্প", "উপন্যাস", "কবিতা", "প্রবন্ধ", "হরর", "থ্রিলার", "অন্যান্য"];
 
 export default function HomePage() {
   const [userEmail, setUserEmail] = useState<string | null>(null);
   const [books, setBooks] = useState<Book[]>([]);
   const [searchQuery, setSearchQuery] = useState("");
+  const [selectedCategory, setSelectedCategory] = useState("সব");
   const [loadingBooks, setLoadingBooks] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [hasMore, setHasMore] = useState(false);
@@ -32,16 +35,12 @@ export default function HomePage() {
       setUserEmail(data.user?.email ?? null);
     });
 
-    const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
-      setUserEmail(session?.user?.email ?? null);
-    });
-
-    return () => {
-      listener.subscription.unsubscribe();
-    };
-  }, []);
-
-  async function fetchBooks(pageIndex: number, query: string, append: boolean) {
+  async function fetchBooks(
+    pageIndex: number,
+    query: string,
+    category: string,
+    append: boolean
+  ) {
     if (append) {
       setLoadingMore(true);
     } else {
@@ -55,9 +54,13 @@ export default function HomePage() {
 
       let dbQuery = supabase
         .from("books")
-        .select("id, title, author_name, content, cover_url, created_at")
+        .select("id, title, author_name, category, content, cover_url, created_at")
         .order("created_at", { ascending: false })
         .range(from, to);
+
+      if (category && category !== "সব") {
+        dbQuery = dbQuery.eq("category", category);
+      }
 
       const trimmed = query.trim();
       if (trimmed) {
@@ -72,17 +75,18 @@ export default function HomePage() {
       const fetched = (data as Book[]) ?? [];
       setBooks((prev) => (append ? [...prev, ...fetched] : fetched));
       setHasMore(fetched.length === PAGE_SIZE);
-      setPage(pageIndex);
-    } catch (err: unknown) {
-      const message =
-        err && typeof err === "object" && "message" in err
-          ? String((err as { message: unknown }).message)
-          : "লেখাগুলো লোড করতে সমস্যা হয়েছে।";
-      setBooksError(message);
-    } finally {
-      setLoadingBooks(false);
-      setLoadingMore(false);
-    }
+  // সার্চ, ক্যাটাগরি পরিবর্তন বা প্রথম লোডের জন্য
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      fetchBooks(0, searchQuery, selectedCategory, false);
+    }, 300);
+
+    return () => clearTimeout(timer);
+  }, [searchQuery, selectedCategory]);
+
+  function handleLoadMore() {
+    fetchBooks(page + 1, searchQuery, selectedCategory, true);
+  }
   }
 
   // সার্চ বা প্রথম লোডের জন্য
@@ -232,6 +236,39 @@ export default function HomePage() {
               />
             </div>
 
+            {/* ক্যাটাগরি ফিল্টার বাটনসমূহ */}
+            <div
+              style={{
+                display: "flex",
+                flexWrap: "wrap",
+                gap: "0.5rem",
+                marginBottom: "1.25rem",
+              }}
+            >
+              {CATEGORIES.map((cat) => {
+                const active = selectedCategory === cat;
+                return (
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={() => setSelectedCategory(cat)}
+                    style={{
+                      padding: "0.38rem 0.85rem",
+                      borderRadius: "999px",
+                      border: `1px solid ${active ? "#38bdf8" : "#475569"}`,
+                      background: active ? "#38bdf8" : "#0f172a",
+                      color: active ? "#0f172a" : "#cbd5e1",
+                      cursor: "pointer",
+                      fontSize: "0.85rem",
+                      fontWeight: active ? 700 : 500,
+                    }}
+                  >
+                    {cat}
+                  </button>
+                );
+              })}
+            </div>
+
             {loadingBooks ? (
               <p style={{ margin: 0, color: "#94a3b8", fontSize: "0.95rem" }}>
                 লেখাগুলো লোড হচ্ছে...
@@ -303,6 +340,23 @@ export default function HomePage() {
                         )}
 
                         <div style={{ padding: "0.9rem", flex: 1 }}>
+                          {book.category && (
+                            <span
+                              style={{
+                                display: "inline-block",
+                                marginBottom: "0.4rem",
+                                padding: "0.18rem 0.55rem",
+                                borderRadius: "999px",
+                                background: "#1e293b",
+                                border: "1px solid #334155",
+                                color: "#38bdf8",
+                                fontSize: "0.75rem",
+                                fontWeight: 600,
+                              }}
+                            >
+                              {book.category}
+                            </span>
+                          )}
                           <h3 style={{ margin: "0 0 0.35rem", fontSize: "1.05rem", color: "#f8fafc" }}>
                             {book.title}
                           </h3>
