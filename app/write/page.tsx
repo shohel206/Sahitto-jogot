@@ -13,6 +13,8 @@ export default function WritePage() {
   const [userId, setUserId] = useState<string | null>(null);
   const [title, setTitle] = useState("");
   const [authorName, setAuthorName] = useState("");
+  const [seriesTitle, setSeriesTitle] = useState("");
+  const [chapterNumber, setChapterNumber] = useState("1");
   const [category, setCategory] = useState("গল্প");
   const [content, setContent] = useState("");
   const [coverFile, setCoverFile] = useState<File | null>(null);
@@ -69,6 +71,8 @@ export default function WritePage() {
       const { error: insertError } = await supabase.from("books").insert({
         title,
         author_name: authorName,
+        series_title: seriesTitle.trim() || null,
+        chapter_number: Math.max(1, Number(chapterNumber) || 1),
         category,
         content,
         cover_url: coverUrl,
@@ -79,7 +83,8 @@ export default function WritePage() {
 
       setSuccess("আপনার লেখাটি সফলভাবে প্রকাশিত হয়েছে!");
       setTitle("");
-      setAuthorName("");
+      setSeriesTitle("");
+      setChapterNumber("1");
       setCategory("গল্প");
       setContent("");
       setCoverFile(null);
@@ -183,6 +188,42 @@ export default function WritePage() {
               ))}
             </select>
           </label>
+
+          <div style={{ display: "grid", gridTemplateColumns: "2fr 1fr", gap: "0.75rem" }}>
+            <label style={{ display: "grid", gap: "0.35rem", fontSize: "0.9rem" }}>
+              ধারাবাহিক / সিরিজের নাম (ঐচ্ছিক)
+              <input
+                type="text"
+                value={seriesTitle}
+                onChange={(e) => setSeriesTitle(e.target.value)}
+                placeholder="যেমন: রাতের রহস্য"
+                style={{
+                  padding: "0.7rem 0.8rem",
+                  borderRadius: "8px",
+                  border: "1px solid #475569",
+                  background: "#0f172a",
+                  color: "#f8fafc",
+                }}
+              />
+            </label>
+
+            <label style={{ display: "grid", gap: "0.35rem", fontSize: "0.9rem" }}>
+              পর্ব নম্বর
+              <input
+                type="number"
+                min={1}
+                value={chapterNumber}
+                onChange={(e) => setChapterNumber(e.target.value)}
+                style={{
+                  padding: "0.7rem 0.8rem",
+                  borderRadius: "8px",
+                  border: "1px solid #475569",
+                  background: "#0f172a",
+                  color: "#f8fafc",
+                }}
+              />
+            </label>
+          </div>
 
           <label style={{ display: "grid", gap: "0.35rem", fontSize: "0.9rem" }}>
             কভার ছবি (ঐচ্ছিক)
