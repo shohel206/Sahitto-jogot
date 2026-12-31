@@ -49,6 +49,7 @@ export default function DirectChatPage() {
         setCurrentUserId(me.id);
 
         // চ্যাট পার্টনারের নাম ও ছবি লোড
+        let foundName = false;
         const { data: prof } = await supabase
           .from("profiles")
           .select("full_name, display_name, avatar_url")
@@ -57,8 +58,27 @@ export default function DirectChatPage() {
 
         if (prof) {
           const pName = (prof.full_name || prof.display_name || "").trim();
-          if (pName && pName !== "পাঠক/লেখক") setPartnerName(pName);
+          if (pName && pName !== "পাঠক/লেখক") {
+            setPartnerName(pName);
+            foundName = true;
+          }
           if (prof.avatar_url) setPartnerAvatar(String(prof.avatar_url));
+        }
+
+        if (!foundName) {
+          const { data: commentProf } = await supabase
+            .from("comments")
+            .select("author_name")
+            .eq("user_id", partnerId)
+            .not("author_name", "is", null)
+            .order("created_at", { ascending: false })
+            .limit(1)
+            .maybeSingle();
+
+          const cName = (commentProf?.author_name || "").trim();
+          if (cName && cName !== "পাঠক") {
+            setPartnerName(cName);
+          }
         }
 
         // আগের মেসেজগুলো লোড
@@ -71,9 +91,7 @@ export default function DirectChatPage() {
           .order("created_at", { ascending: true });
 
         if (msgError) {
-          throw new Error(
-            "messages টেবিল পাওয়া যায়নি বা অনুমতি নেই। Supabase-এ messages টেবিল তৈরি করুন।"
-          );
+          throw new Error(msgError.message || "messages টেবিল লোড করা যায়নি।");
         }
 
         setMessages((msgs as ChatMessage[]) ?? []);
@@ -134,7 +152,9 @@ export default function DirectChatPage() {
         .select("id, sender_id, receiver_id, content, created_at")
         .single();
 
-      if (insertError) throw insertError;
+      if (insertError) {
+        throw new Error(insertError.message || "মেসেজ পাঠানো যায়নি।");
+      }
 
       setDraft("");
       if (data) {
