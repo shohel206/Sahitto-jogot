@@ -16,15 +16,20 @@ export async function GET(req: NextRequest) {
   const voiceId =
     process.env.ELEVENLABS_VOICE_ID?.trim() || "47MARa344lbZFNr72PsB";
 
-  if (!apiKey) {
-    if (isDebug) {
+  if (isDebug) {
+    if (!apiKey) {
       return NextResponse.json(
-        { ok: false, reason: "MISSING_ELEVENLABS_API_KEY", voiceId },
-        { status: 500, headers: { "Cache-Control": "no-store" } }
+        {
+          ok: false,
+          reason: "MISSING_ELEVENLABS_API_KEY",
+          voiceId,
+          envKeys: Object.keys(process.env).filter((k) => k.includes("ELEVEN")),
+        },
+        { status: 500, headers: { "Cache-Control": "no-store, must-revalidate" } }
       );
     }
-  } else {
-    const res = await fetch(
+
+    const probe = await fetch(
       `https://api.elevenlabs.io/v1/text-to-speech/${voiceId}`,
       {
         method: "POST",
@@ -35,51 +40,78 @@ export async function GET(req: NextRequest) {
           Accept: "audio/mpeg",
         },
         body: JSON.stringify({
-          text: text.slice(0, 400),
+          text: text.slice(0, 120),
           model_id: "eleven_multilingual_v2",
         }),
       }
     );
 
-    if (res.ok) {
-      const buf = await res.arrayBuffer();
-      return new NextResponse(buf, {
-        status: 200,
-        headers: {
-          "Content-Type": "audio/mpeg",
-          "Cache-Control": "no-store",
-          "X-TTS-Provider": "elevenlabs",
-          "X-Voice-Id": voiceId,
-        },
-      });
-    }
-
-    const details = await res.text().catch(() => "");
-    if (isDebug) {
+    if (!probe.ok) {
+      const details = await probe.text().catch(() => "");
       return NextResponse.json(
-        { ok: false, status: res.status, voiceId, details },
-        { status: 500, headers: { "Cache-Control": "no-store" } }
+        {
+          ok: false,
+          stage: "elevenlabs_probe",
+          status: probe.status,
+          voiceId,
+          details,
+        },
+        { status: 500, headers: { "Cache-Control": "no-store, must-revalidate" } }
       );
     }
+
+    const buf = await probe.arrayBuffer();
+    return NextResponse.json(
+      {
+        ok: true,
+        provider: "elevenlabs",
+        voiceId,
+        bytes: buf.byteLength,
+      },
+      { headers: { "Cache-Control": "no-store, must-revalidate" } }
+    );
   }
 
-  const googleUrl = `https://translate.google.com/translate_tts?ie=UTF-8&tl=bn&client=tw-ob&q=${encodeURIComponent(text.slice(0, 190))}`;
-  const gRes = await fetch(googleUrl, {
-    cache: "no-store",
-    headers: { "User-Agent": "Mozilla/5.0" },
-  });
-
-  if (!gRes.ok) {
-    return NextResponse.json({ error: "Fallback TTS failed" }, { status: 502 });
+  if (!apiKey) {
+    return NextResponse.json(
+      { error: "ELEVENLABS_API_KEY missing" },
+      { status: 500, headers: { "Cache-Control": "no-store" } }
+    );
   }
 
-  const gBuf = await gRes.arrayBuffer();
-  return new NextResponse(gBuf, {
-    status: 200,
-    headers: {
-      "Content-Type": "audio/mpeg",
-      "Cache-Control": "no-store",
-      "X-TTS-Provider": "google-fallback",
-    },
-  });
+  const res = await fetch(
+    `https://api.elevenlabs.io/v1/text-to-speech/${voiceId}`,
+    {
+      method: "POST",
+      cache: "no-store",
+      headers: {
+        "xi-api-key": apiKey,
+        "Content-Type": "application/json",
+        Accept: "audio/mpeg",
+      },
+      body: JSON.stringify({
+        text: text.slice(0, 400),
+        model_id: "eleven_multilingual_v2",
+      }),
+    }
+  );
+
+  if (res.ok) {
+    const buf = await res.arrayBuffer();
+    return new NextResponse(buf, {
+      status: 200,
+      headers: {
+        "Content-Type": "audio/mpeg",
+        "Cache-Control": "no-store, must-revalidate",
+        "X-TTS-Provider": "elevenlabs",
+        "X-Voice-Id": voiceId,
+      },
+    });
+  }
+
+  const details = await res.text().catch(() => "");
+  return NextResponse.json(
+    { ok: false, status: res.status, voiceId, details },
+    { status: 502, headers: { "Cache-Control": "no-store" } }
+  );
 }
