@@ -344,13 +344,14 @@ export default function BookDetailPage() {
     const startChunks = () => {
       if (stopSpeechRef.current) return;
       const voice = pickBanglaVoice();
+      if (!voice) {
+        setIsSpeaking(false);
+        setSpeechStatus("বাংলা ভয়েস পাওয়া যায়নি। ইন্টারনেট সংযোগ পরীক্ষা করুন।");
+        return;
+      }
       let idx = 0;
       setIsSpeaking(true);
-      setSpeechStatus(
-        voice
-          ? `ব্রাউজার ভয়েস চলছে (${voice.lang})`
-          : "ফোনে বাংলা TTS ভয়েস পাওয়া যায়নি—ডিফল্ট ভয়েস চেষ্টা হচ্ছে"
-      );
+      setSpeechStatus(`ব্রাউজার ভয়েস চলছে (${voice.lang})`);
 
       const speakNext = () => {
         if (stopSpeechRef.current || idx >= chunks.length) {
@@ -424,7 +425,7 @@ export default function BookDetailPage() {
 
       audio.onloadedmetadata = () => {
         if (!stopSpeechRef.current) {
-          setSpeechStatus("ElevenLabs অডিও চলছে...");
+          setSpeechStatus("রিয়েল বাংলা অডিও চলছে...");
         }
       };
 
