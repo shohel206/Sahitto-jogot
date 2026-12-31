@@ -79,6 +79,7 @@ export default function BookDetailPage() {
 
   const [book, setBook] = useState<Book | null>(null);
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
+  const [currentUserName, setCurrentUserName] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [deleting, setDeleting] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -90,7 +91,6 @@ export default function BookDetailPage() {
 
   // কমেন্ট স্টেট
   const [comments, setComments] = useState<CommentItem[]>([]);
-  const [commentAuthor, setCommentAuthor] = useState("");
   const [commentText, setCommentText] = useState("");
   const [submittingComment, setSubmittingComment] = useState(false);
   const [commentError, setCommentError] = useState<string | null>(null);
@@ -109,7 +109,18 @@ export default function BookDetailPage() {
 
   useEffect(() => {
     supabase.auth.getUser().then(({ data }) => {
-      setCurrentUserId(data.user?.id ?? null);
+      const user = data.user;
+      setCurrentUserId(user?.id ?? null);
+      if (user) {
+        const metaName =
+          user.user_metadata?.full_name ||
+          user.user_metadata?.name ||
+          user.user_metadata?.username;
+        const emailPrefix = user.email ? user.email.split("@")[0] : "পাঠক";
+        setCurrentUserName(String(metaName || emailPrefix));
+      } else {
+        setCurrentUserName(null);
+      }
     });
   }, []);
 
@@ -231,10 +242,9 @@ export default function BookDetailPage() {
 
   async function handleAddComment(e: React.FormEvent) {
     e.preventDefault();
-    if (!book) return;
-    const trimmedName = commentAuthor.trim();
+    if (!book || !currentUserId || !currentUserName) return;
     const trimmedText = commentText.trim();
-    if (!trimmedName || !trimmedText) return;
+    if (!trimmedText) return;
 
     setSubmittingComment(true);
     setCommentError(null);
@@ -243,7 +253,7 @@ export default function BookDetailPage() {
         .from("comments")
         .insert({
           book_id: book.id,
-          author_name: trimmedName,
+          author_name: currentUserName,
           content: trimmedText,
           user_id: currentUserId,
         })
@@ -851,65 +861,79 @@ export default function BookDetailPage() {
                 পাঠকের মন্তব্য ({comments.length})
               </h2>
 
-              <form
-                onSubmit={handleAddComment}
-                style={{ display: "grid", gap: "0.75rem", marginBottom: "1.5rem" }}
-              >
-                <input
-                  type="text"
-                  required
-                  value={commentAuthor}
-                  onChange={(e) => setCommentAuthor(e.target.value)}
-                  placeholder="আপনার নাম লিখুন"
-                  style={{
-                    padding: "0.65rem 0.85rem",
-                    borderRadius: "8px",
-                    border: `1px solid ${activeTheme.border}`,
-                    background: activeTheme.bg,
-                    color: activeTheme.title,
-                    fontSize: "0.95rem",
-                  }}
-                />
-                <textarea
-                  required
-                  rows={3}
-                  value={commentText}
-                  onChange={(e) => setCommentText(e.target.value)}
-                  placeholder="গল্পটি কেমন লাগলো? আপনার মতামত লিখুন..."
-                  style={{
-                    padding: "0.65rem 0.85rem",
-                    borderRadius: "8px",
-                    border: `1px solid ${activeTheme.border}`,
-                    background: activeTheme.bg,
-                    color: activeTheme.text,
-                    fontSize: "0.95rem",
-                    resize: "vertical",
-                  }}
-                />
-                {commentError && (
-                  <p style={{ margin: 0, color: "#ef4444", fontSize: "0.85rem" }}>
-                    {commentError}
+              {currentUserId ? (
+                <form
+                  onSubmit={handleAddComment}
+                  style={{ display: "grid", gap: "0.75rem", marginBottom: "1.5rem" }}
+                >
+                  <p style={{ margin: 0, fontSize: "0.88rem", color: activeTheme.muted }}>
+                    মন্তব্য করছেন:{" "}
+                    <strong style={{ color: activeTheme.accent }}>
+                      {currentUserName}
+                    </strong>
                   </p>
-                )}
-                <div>
-                  <button
-                    type="submit"
-                    disabled={submittingComment}
+                  <textarea
+                    required
+                    rows={3}
+                    value={commentText}
+                    onChange={(e) => setCommentText(e.target.value)}
+                    placeholder="গল্পটি কেমন লাগলো? আপনার মতামত লিখুন..."
                     style={{
-                      padding: "0.55rem 1.2rem",
+                      padding: "0.65rem 0.85rem",
                       borderRadius: "8px",
-                      border: "none",
-                      background: activeTheme.accent,
-                      color: theme === "dark" ? "#0f172a" : "#ffffff",
-                      fontWeight: 700,
-                      cursor: submittingComment ? "not-allowed" : "pointer",
-                      fontSize: "0.9rem",
+                      border: `1px solid ${activeTheme.border}`,
+                      background: activeTheme.bg,
+                      color: activeTheme.text,
+                      fontSize: "0.95rem",
+                      resize: "vertical",
                     }}
+                  />
+                  {commentError && (
+                    <p style={{ margin: 0, color: "#ef4444", fontSize: "0.85rem" }}>
+                      {commentError}
+                    </p>
+                  )}
+                  <div>
+                    <button
+                      type="submit"
+                      disabled={submittingComment}
+                      style={{
+                        padding: "0.55rem 1.2rem",
+                        borderRadius: "8px",
+                        border: "none",
+                        background: activeTheme.accent,
+                        color: theme === "dark" ? "#0f172a" : "#ffffff",
+                        fontWeight: 700,
+                        cursor: submittingComment ? "not-allowed" : "pointer",
+                        fontSize: "0.9rem",
+                      }}
+                    >
+                      {submittingComment ? "পোস্ট হচ্ছে..." : "মন্তব্য পোস্ট করুন"}
+                    </button>
+                  </div>
+                </form>
+              ) : (
+                <p
+                  style={{
+                    margin: "0 0 1.25rem",
+                    padding: "0.85rem 1rem",
+                    borderRadius: "8px",
+                    background: activeTheme.bg,
+                    border: `1px solid ${activeTheme.border}`,
+                    color: activeTheme.muted,
+                    fontSize: "0.92rem",
+                  }}
+                >
+                  মন্তব্য করতে{" "}
+                  <Link
+                    href="/auth"
+                    style={{ color: activeTheme.accent, fontWeight: 700, textDecoration: "none" }}
                   >
-                    {submittingComment ? "পোস্ট হচ্ছে..." : "মন্তব্য পোস্ট করুন"}
-                  </button>
-                </div>
-              </form>
+                    লগইন করুন
+                  </Link>
+                  — আপনার ইউজার নাম স্বয়ংক্রিয়ভাবে যুক্ত হয়ে যাবে।
+                </p>
+              )}
 
               {comments.length === 0 ? (
                 <p style={{ margin: 0, color: activeTheme.muted, fontSize: "0.92rem" }}>
