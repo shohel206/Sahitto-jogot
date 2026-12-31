@@ -171,12 +171,20 @@ export default function DirectChatPage() {
     <main style={{ minHeight: "100vh", background: "#0f172a", color: "#f8fafc", padding: "1.25rem" }}>
       <div style={{ maxWidth: "720px", margin: "0 auto", display: "grid", gap: "1rem" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-          <Link
-            href={`/author/${partnerId}`}
-            style={{ color: "#38bdf8", textDecoration: "none", fontSize: "0.95rem" }}
-          >
-            ← প্রোফাইলে ফিরুন
-          </Link>
+          <div style={{ display: "flex", gap: "0.9rem", alignItems: "center" }}>
+            <Link
+              href="/messages"
+              style={{ color: "#38bdf8", textDecoration: "none", fontSize: "0.95rem", fontWeight: 700 }}
+            >
+              ← ইনবক্স
+            </Link>
+            <Link
+              href={`/author/${partnerId}`}
+              style={{ color: "#94a3b8", textDecoration: "none", fontSize: "0.9rem" }}
+            >
+              প্রোফাইল
+            </Link>
+          </div>
           <Link href="/" style={{ color: "#94a3b8", textDecoration: "none", fontSize: "0.88rem" }}>
             হোম
           </Link>
