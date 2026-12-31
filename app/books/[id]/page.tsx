@@ -18,6 +18,15 @@ interface Book {
   created_at?: string;
 }
 
+interface CommentItem {
+  id: string;
+  book_id: string;
+  author_name: string;
+  content: string;
+  user_id: string | null;
+  created_at: string;
+}
+
 const CATEGORIES = ["গল্প", "উপন্যাস", "কবিতা", "প্রবন্ধ", "হরর", "থ্রিলার", "অন্যান্য"];
 
 type ReaderTheme = "dark" | "light" | "sepia";
@@ -79,6 +88,13 @@ export default function BookDetailPage() {
   const [hasLiked, setHasLiked] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  // কমেন্ট স্টেট
+  const [comments, setComments] = useState<CommentItem[]>([]);
+  const [commentAuthor, setCommentAuthor] = useState("");
+  const [commentText, setCommentText] = useState("");
+  const [submittingComment, setSubmittingComment] = useState(false);
+  const [commentError, setCommentError] = useState<string | null>(null);
+
   // এডিট মোড স্টেট
   const [isEditing, setIsEditing] = useState(false);
   const [editTitle, setEditTitle] = useState("");
@@ -108,7 +124,7 @@ export default function BookDetailPage() {
   }, [bookId]);
 
   useEffect(() => {
-    async function loadBook() {
+    async function loadBookAndComments() {
       if (!bookId) return;
       setLoading(true);
       setError(null);
@@ -121,6 +137,14 @@ export default function BookDetailPage() {
 
         if (fetchError) throw fetchError;
         setBook(data as Book);
+
+        const { data: commentsData } = await supabase
+          .from("comments")
+          .select("id, book_id, author_name, content, user_id, created_at")
+          .eq("book_id", bookId)
+          .order("created_at", { ascending: false });
+
+        setComments((commentsData as CommentItem[]) ?? []);
       } catch (err: unknown) {
         const message =
           err && typeof err === "object" && "message" in err
@@ -132,7 +156,7 @@ export default function BookDetailPage() {
       }
     }
 
-    loadBook();
+    loadBookAndComments();
   }, [bookId]);
 
   async function handleCopy() {
@@ -202,6 +226,58 @@ export default function BookDetailPage() {
       setError(message);
     } finally {
       setLiking(false);
+    }
+  }
+
+  async function handleAddComment(e: React.FormEvent) {
+    e.preventDefault();
+    if (!book) return;
+    const trimmedName = commentAuthor.trim();
+    const trimmedText = commentText.trim();
+    if (!trimmedName || !trimmedText) return;
+
+    setSubmittingComment(true);
+    setCommentError(null);
+    try {
+      const { data, error: insertError } = await supabase
+        .from("comments")
+        .insert({
+          book_id: book.id,
+          author_name: trimmedName,
+          content: trimmedText,
+          user_id: currentUserId,
+        })
+        .select("id, book_id, author_name, content, user_id, created_at")
+        .single();
+
+      if (insertError) throw insertError;
+      setComments((prev) => [data as CommentItem, ...prev]);
+      setCommentText("");
+    } catch (err: unknown) {
+      const message =
+        err && typeof err === "object" && "message" in err
+          ? String((err as { message: unknown }).message)
+          : "কমেন্ট পোস্ট করতে সমস্যা হয়েছে।";
+      setCommentError(message);
+    } finally {
+      setSubmittingComment(false);
+    }
+  }
+
+  async function handleDeleteComment(commentId: string) {
+    try {
+      const { error: deleteError } = await supabase
+        .from("comments")
+        .delete()
+        .eq("id", commentId);
+      if (deleteError) throw deleteError;
+      setComments((prev) => prev.filter((c) => c.id !== commentId));
+    } catch (err: unknown) {
+      const message =
+        err && typeof err === "object" && "message" in err
+          ? String((err as { message: unknown }).message)
+          : "কমেন্ট ডিলিট করতে সমস্যা হয়েছে।";
+      setCommentError(message);
     }
   }
 
@@ -407,7 +483,7 @@ export default function BookDetailPage() {
         </div>
       </div>
 
-      <div style={{ maxWidth: "780px", margin: "0 auto" }}>
+      <div style={{ maxWidth: "780px", margin: "0 auto", display: "grid", gap: "1.5rem" }}>
         {loading ? (
           <p style={{ color: activeTheme.muted, textAlign: "center", marginTop: "2rem" }}>
             গল্পটি লোড হচ্ছে...
@@ -421,338 +497,486 @@ export default function BookDetailPage() {
             গল্পটি পাওয়া যায়নি।
           </p>
         ) : (
-          <article
-            style={{
-              background: activeTheme.card,
-              border: `1px solid ${activeTheme.border}`,
-              borderRadius: "14px",
-              overflow: "hidden",
-              boxShadow: "0 4px 20px rgba(0,0,0,0.12)",
-            }}
-          >
-            {book.cover_url && !isEditing && (
-              <img
-                src={book.cover_url}
-                alt={book.title}
-                style={{
-                  width: "100%",
-                  maxHeight: "340px",
-                  objectFit: "cover",
-                  display: "block",
-                }}
-              />
-            )}
+          <>
+            <article
+              style={{
+                background: activeTheme.card,
+                border: `1px solid ${activeTheme.border}`,
+                borderRadius: "14px",
+                overflow: "hidden",
+                boxShadow: "0 4px 20px rgba(0,0,0,0.12)",
+              }}
+            >
+              {book.cover_url && !isEditing && (
+                <img
+                  src={book.cover_url}
+                  alt={book.title}
+                  style={{
+                    width: "100%",
+                    maxHeight: "340px",
+                    objectFit: "cover",
+                    display: "block",
+                  }}
+                />
+              )}
 
-            <div style={{ padding: "1.5rem" }}>
-              {isEditing ? (
-                <form onSubmit={handleSaveEdit} style={{ display: "grid", gap: "1rem" }}>
-                  <h2 style={{ margin: 0, fontSize: "1.25rem", color: activeTheme.title }}>
-                    লেখা সম্পাদনা করুন
-                  </h2>
+              <div style={{ padding: "1.5rem" }}>
+                {isEditing ? (
+                  <form onSubmit={handleSaveEdit} style={{ display: "grid", gap: "1rem" }}>
+                    <h2 style={{ margin: 0, fontSize: "1.25rem", color: activeTheme.title }}>
+                      লেখা সম্পাদনা করুন
+                    </h2>
 
-                  <label style={{ display: "grid", gap: "0.35rem", fontSize: "0.9rem" }}>
-                    শিরোনাম
-                    <input
-                      type="text"
-                      required
-                      value={editTitle}
-                      onChange={(e) => setEditTitle(e.target.value)}
-                      style={{
-                        padding: "0.65rem 0.8rem",
-                        borderRadius: "8px",
-                        border: `1px solid ${activeTheme.border}`,
-                        background: activeTheme.bg,
-                        color: activeTheme.title,
-                        fontSize: "0.95rem",
-                      }}
-                    />
-                  </label>
-
-                  <label style={{ display: "grid", gap: "0.35rem", fontSize: "0.9rem" }}>
-                    লেখকের নাম
-                    <input
-                      type="text"
-                      required
-                      value={editAuthor}
-                      onChange={(e) => setEditAuthor(e.target.value)}
-                      style={{
-                        padding: "0.65rem 0.8rem",
-                        borderRadius: "8px",
-                        border: `1px solid ${activeTheme.border}`,
-                        background: activeTheme.bg,
-                        color: activeTheme.title,
-                        fontSize: "0.95rem",
-                      }}
-                    />
-                  </label>
-
-                  <label style={{ display: "grid", gap: "0.35rem", fontSize: "0.9rem" }}>
-                    ক্যাটাগরি
-                    <select
-                      value={editCategory}
-                      onChange={(e) => setEditCategory(e.target.value)}
-                      style={{
-                        padding: "0.65rem 0.8rem",
-                        borderRadius: "8px",
-                        border: `1px solid ${activeTheme.border}`,
-                        background: activeTheme.bg,
-                        color: activeTheme.title,
-                        fontSize: "0.95rem",
-                      }}
-                    >
-                      {CATEGORIES.map((cat) => (
-                        <option key={cat} value={cat}>
-                          {cat}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-
-                  <label style={{ display: "grid", gap: "0.35rem", fontSize: "0.9rem" }}>
-                    মূল লেখা
-                    <textarea
-                      required
-                      rows={12}
-                      value={editContent}
-                      onChange={(e) => setEditContent(e.target.value)}
-                      style={{
-                        padding: "0.75rem 0.85rem",
-                        borderRadius: "8px",
-                        border: `1px solid ${activeTheme.border}`,
-                        background: activeTheme.bg,
-                        color: activeTheme.text,
-                        fontSize: `${fontSize}px`,
-                        lineHeight: 1.75,
-                        resize: "vertical",
-                      }}
-                    />
-                  </label>
-
-                  <div style={{ display: "flex", gap: "0.75rem", flexWrap: "wrap" }}>
-                    <button
-                      type="submit"
-                      disabled={saving}
-                      style={{
-                        padding: "0.6rem 1.2rem",
-                        borderRadius: "8px",
-                        border: "none",
-                        background: "#22c55e",
-                        color: "#052e16",
-                        fontWeight: 700,
-                        cursor: saving ? "not-allowed" : "pointer",
-                        fontSize: "0.92rem",
-                      }}
-                    >
-                      {saving ? "সেভ হচ্ছে..." : "পরিবর্তন সেভ করুন"}
-                    </button>
-                    <button
-                      type="button"
-                      disabled={saving}
-                      onClick={() => setIsEditing(false)}
-                      style={{
-                        padding: "0.6rem 1.1rem",
-                        borderRadius: "8px",
-                        border: `1px solid ${activeTheme.border}`,
-                        background: "transparent",
-                        color: activeTheme.text,
-                        cursor: "pointer",
-                        fontSize: "0.92rem",
-                      }}
-                    >
-                      বাতিল
-                    </button>
-                  </div>
-                </form>
-              ) : (
-                <>
-                  <h1
-                    style={{
-                      margin: "0 0 0.5rem",
-                      fontSize: "1.7rem",
-                      lineHeight: 1.35,
-                      color: activeTheme.title,
-                    }}
-                  >
-                    {book.title}
-                  </h1>
-
-                  <div
-                    style={{
-                      display: "flex",
-                      flexWrap: "wrap",
-                      gap: "0.75rem",
-                      justifyContent: "space-between",
-                      alignItems: "center",
-                      paddingBottom: "1rem",
-                      marginBottom: "1.25rem",
-                      borderBottom: `1px solid ${activeTheme.border}`,
-                    }}
-                  >
-                    <p style={{ margin: 0, color: activeTheme.accent, fontSize: "0.95rem" }}>
-                      লেখক: {book.author_name || "অজানা লেখক"}
-                      {book.category ? ` • ${book.category}` : ""}
-                    </p>
-
-                    <div style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem" }}>
-                      <button
-                        type="button"
-                        onClick={handleLike}
-                        disabled={liking || hasLiked}
+                    <label style={{ display: "grid", gap: "0.35rem", fontSize: "0.9rem" }}>
+                      শিরোনাম
+                      <input
+                        type="text"
+                        required
+                        value={editTitle}
+                        onChange={(e) => setEditTitle(e.target.value)}
                         style={{
-                          padding: "0.45rem 0.85rem",
+                          padding: "0.65rem 0.8rem",
                           borderRadius: "8px",
-                          border: `1px solid ${hasLiked ? "#ef4444" : activeTheme.border}`,
-                          background: hasLiked ? "rgba(239,68,68,0.12)" : "transparent",
-                          color: hasLiked ? "#ef4444" : activeTheme.text,
-                          cursor: hasLiked ? "default" : "pointer",
-                          fontSize: "0.85rem",
-                          fontWeight: 600,
+                          border: `1px solid ${activeTheme.border}`,
+                          background: activeTheme.bg,
+                          color: activeTheme.title,
+                          fontSize: "0.95rem",
+                        }}
+                      />
+                    </label>
+
+                    <label style={{ display: "grid", gap: "0.35rem", fontSize: "0.9rem" }}>
+                      লেখকের নাম
+                      <input
+                        type="text"
+                        required
+                        value={editAuthor}
+                        onChange={(e) => setEditAuthor(e.target.value)}
+                        style={{
+                          padding: "0.65rem 0.8rem",
+                          borderRadius: "8px",
+                          border: `1px solid ${activeTheme.border}`,
+                          background: activeTheme.bg,
+                          color: activeTheme.title,
+                          fontSize: "0.95rem",
+                        }}
+                      />
+                    </label>
+
+                    <label style={{ display: "grid", gap: "0.35rem", fontSize: "0.9rem" }}>
+                      ক্যাটাগরি
+                      <select
+                        value={editCategory}
+                        onChange={(e) => setEditCategory(e.target.value)}
+                        style={{
+                          padding: "0.65rem 0.8rem",
+                          borderRadius: "8px",
+                          border: `1px solid ${activeTheme.border}`,
+                          background: activeTheme.bg,
+                          color: activeTheme.title,
+                          fontSize: "0.95rem",
                         }}
                       >
-                        {hasLiked ? "❤️" : "🤍"} {book.likes_count || 0}
+                        {CATEGORIES.map((cat) => (
+                          <option key={cat} value={cat}>
+                            {cat}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+
+                    <label style={{ display: "grid", gap: "0.35rem", fontSize: "0.9rem" }}>
+                      মূল লেখা
+                      <textarea
+                        required
+                        rows={12}
+                        value={editContent}
+                        onChange={(e) => setEditContent(e.target.value)}
+                        style={{
+                          padding: "0.75rem 0.85rem",
+                          borderRadius: "8px",
+                          border: `1px solid ${activeTheme.border}`,
+                          background: activeTheme.bg,
+                          color: activeTheme.text,
+                          fontSize: `${fontSize}px`,
+                          lineHeight: 1.75,
+                          resize: "vertical",
+                        }}
+                      />
+                    </label>
+
+                    <div style={{ display: "flex", gap: "0.75rem", flexWrap: "wrap" }}>
+                      <button
+                        type="submit"
+                        disabled={saving}
+                        style={{
+                          padding: "0.6rem 1.2rem",
+                          borderRadius: "8px",
+                          border: "none",
+                          background: "#22c55e",
+                          color: "#052e16",
+                          fontWeight: 700,
+                          cursor: saving ? "not-allowed" : "pointer",
+                          fontSize: "0.92rem",
+                        }}
+                      >
+                        {saving ? "সেভ হচ্ছে..." : "পরিবর্তন সেভ করুন"}
                       </button>
-
                       <button
                         type="button"
-                        onClick={handleShare}
+                        disabled={saving}
+                        onClick={() => setIsEditing(false)}
                         style={{
-                          padding: "0.45rem 0.85rem",
+                          padding: "0.6rem 1.1rem",
                           borderRadius: "8px",
-                          border: `1px solid ${shared ? "#22c55e" : activeTheme.border}`,
-                          background: shared ? "#22c55e" : "transparent",
-                          color: shared ? "#052e16" : activeTheme.text,
+                          border: `1px solid ${activeTheme.border}`,
+                          background: "transparent",
+                          color: activeTheme.text,
                           cursor: "pointer",
-                          fontSize: "0.85rem",
-                          fontWeight: 600,
+                          fontSize: "0.92rem",
                         }}
                       >
-                        {shared ? "লিংক কপি হয়েছে!" : "শেয়ার"}
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={handleCopy}
-                        style={{
-                          padding: "0.45rem 0.9rem",
-                          borderRadius: "8px",
-                          border: `1px solid ${copied ? "#22c55e" : activeTheme.border}`,
-                          background: copied ? "#22c55e" : "transparent",
-                          color: copied ? "#052e16" : activeTheme.text,
-                          cursor: "pointer",
-                          fontSize: "0.85rem",
-                          fontWeight: 600,
-                        }}
-                      >
-                        {copied ? "কপি হয়েছে!" : "লেখা কপি করুন"}
+                        বাতিল
                       </button>
                     </div>
-                  </div>
+                  </form>
+                ) : (
+                  <>
+                    <h1
+                      style={{
+                        margin: "0 0 0.5rem",
+                        fontSize: "1.7rem",
+                        lineHeight: 1.35,
+                        color: activeTheme.title,
+                      }}
+                    >
+                      {book.title}
+                    </h1>
 
-                  <div
-                    style={{
-                      fontSize: `${fontSize}px`,
-                      lineHeight: 1.9,
-                      whiteSpace: "pre-wrap",
-                      color: activeTheme.text,
-                    }}
-                  >
-                    {book.content}
-                  </div>
-
-                  {isAuthor && (
                     <div
                       style={{
-                        marginTop: "2rem",
-                        paddingTop: "1rem",
-                        borderTop: `1px solid ${activeTheme.border}`,
                         display: "flex",
                         flexWrap: "wrap",
                         gap: "0.75rem",
+                        justifyContent: "space-between",
                         alignItems: "center",
-                        justifyContent: "flex-end",
+                        paddingBottom: "1rem",
+                        marginBottom: "1.25rem",
+                        borderBottom: `1px solid ${activeTheme.border}`,
                       }}
                     >
-                      {!confirmDelete ? (
-                        <>
-                          <button
-                            type="button"
-                            onClick={startEditing}
-                            style={{
-                              padding: "0.55rem 1rem",
-                              borderRadius: "8px",
-                              border: `1px solid ${activeTheme.accent}`,
-                              background: "transparent",
-                              color: activeTheme.accent,
-                              cursor: "pointer",
-                              fontSize: "0.9rem",
-                              fontWeight: 600,
-                            }}
-                          >
-                            এডিট করুন
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setConfirmDelete(true)}
-                            style={{
-                              padding: "0.55rem 1rem",
-                              borderRadius: "8px",
-                              border: "1px solid #ef4444",
-                              background: "transparent",
-                              color: "#ef4444",
-                              cursor: "pointer",
-                              fontSize: "0.9rem",
-                              fontWeight: 600,
-                            }}
-                          >
-                            গল্পটি ডিলিট করুন
-                          </button>
-                        </>
-                      ) : (
-                        <>
-                          <span style={{ color: activeTheme.muted, fontSize: "0.9rem" }}>
-                            আপনি কি নিশ্চিতভাবে ডিলিট করতে চান?
-                          </span>
-                          <button
-                            type="button"
-                            onClick={handleDelete}
-                            disabled={deleting}
-                            style={{
-                              padding: "0.5rem 0.95rem",
-                              borderRadius: "8px",
-                              border: "none",
-                              background: "#ef4444",
-                              color: "#ffffff",
-                              cursor: deleting ? "not-allowed" : "pointer",
-                              fontWeight: 700,
-                              fontSize: "0.88rem",
-                            }}
-                          >
-                            {deleting ? "ডিলিট হচ্ছে..." : "হ্যাঁ, ডিলিট করুন"}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setConfirmDelete(false)}
-                            disabled={deleting}
-                            style={{
-                              padding: "0.5rem 0.9rem",
-                              borderRadius: "8px",
-                              border: `1px solid ${activeTheme.border}`,
-                              background: "transparent",
-                              color: activeTheme.text,
-                              cursor: "pointer",
-                              fontSize: "0.88rem",
-                            }}
-                          >
-                            বাতিল
-                          </button>
-                        </>
-                      )}
+                      <p style={{ margin: 0, color: activeTheme.accent, fontSize: "0.95rem" }}>
+                        লেখক: {book.author_name || "অজানা লেখক"}
+                        {book.category ? ` • ${book.category}` : ""}
+                      </p>
+
+                      <div style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem" }}>
+                        <button
+                          type="button"
+                          onClick={handleLike}
+                          disabled={liking || hasLiked}
+                          style={{
+                            padding: "0.45rem 0.85rem",
+                            borderRadius: "8px",
+                            border: `1px solid ${hasLiked ? "#ef4444" : activeTheme.border}`,
+                            background: hasLiked ? "rgba(239,68,68,0.12)" : "transparent",
+                            color: hasLiked ? "#ef4444" : activeTheme.text,
+                            cursor: hasLiked ? "default" : "pointer",
+                            fontSize: "0.85rem",
+                            fontWeight: 600,
+                          }}
+                        >
+                          {hasLiked ? "❤️" : "🤍"} {book.likes_count || 0}
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={handleShare}
+                          style={{
+                            padding: "0.45rem 0.85rem",
+                            borderRadius: "8px",
+                            border: `1px solid ${shared ? "#22c55e" : activeTheme.border}`,
+                            background: shared ? "#22c55e" : "transparent",
+                            color: shared ? "#052e16" : activeTheme.text,
+                            cursor: "pointer",
+                            fontSize: "0.85rem",
+                            fontWeight: 600,
+                          }}
+                        >
+                          {shared ? "লিংক কপি হয়েছে!" : "শেয়ার"}
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={handleCopy}
+                          style={{
+                            padding: "0.45rem 0.9rem",
+                            borderRadius: "8px",
+                            border: `1px solid ${copied ? "#22c55e" : activeTheme.border}`,
+                            background: copied ? "#22c55e" : "transparent",
+                            color: copied ? "#052e16" : activeTheme.text,
+                            cursor: "pointer",
+                            fontSize: "0.85rem",
+                            fontWeight: 600,
+                          }}
+                        >
+                          {copied ? "কপি হয়েছে!" : "লেখা কপি করুন"}
+                        </button>
+                      </div>
                     </div>
-                  )}
-                </>
+
+                    <div
+                      style={{
+                        fontSize: `${fontSize}px`,
+                        lineHeight: 1.9,
+                        whiteSpace: "pre-wrap",
+                        color: activeTheme.text,
+                      }}
+                    >
+                      {book.content}
+                    </div>
+
+                    {isAuthor && (
+                      <div
+                        style={{
+                          marginTop: "2rem",
+                          paddingTop: "1rem",
+                          borderTop: `1px solid ${activeTheme.border}`,
+                          display: "flex",
+                          flexWrap: "wrap",
+                          gap: "0.75rem",
+                          alignItems: "center",
+                          justifyContent: "flex-end",
+                        }}
+                      >
+                        {!confirmDelete ? (
+                          <>
+                            <button
+                              type="button"
+                              onClick={startEditing}
+                              style={{
+                                padding: "0.55rem 1rem",
+                                borderRadius: "8px",
+                                border: `1px solid ${activeTheme.accent}`,
+                                background: "transparent",
+                                color: activeTheme.accent,
+                                cursor: "pointer",
+                                fontSize: "0.9rem",
+                                fontWeight: 600,
+                              }}
+                            >
+                              এডিট করুন
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDelete(true)}
+                              style={{
+                                padding: "0.55rem 1rem",
+                                borderRadius: "8px",
+                                border: "1px solid #ef4444",
+                                background: "transparent",
+                                color: "#ef4444",
+                                cursor: "pointer",
+                                fontSize: "0.9rem",
+                                fontWeight: 600,
+                              }}
+                            >
+                              গল্পটি ডিলিট করুন
+                            </button>
+                          </>
+                        ) : (
+                          <>
+                            <span style={{ color: activeTheme.muted, fontSize: "0.9rem" }}>
+                              আপনি কি নিশ্চিতভাবে ডিলিট করতে চান?
+                            </span>
+                            <button
+                              type="button"
+                              onClick={handleDelete}
+                              disabled={deleting}
+                              style={{
+                                padding: "0.5rem 0.95rem",
+                                borderRadius: "8px",
+                                border: "none",
+                                background: "#ef4444",
+                                color: "#ffffff",
+                                cursor: deleting ? "not-allowed" : "pointer",
+                                fontWeight: 700,
+                                fontSize: "0.88rem",
+                              }}
+                            >
+                              {deleting ? "ডিলিট হচ্ছে..." : "হ্যাঁ, ডিলিট করুন"}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDelete(false)}
+                              disabled={deleting}
+                              style={{
+                                padding: "0.5rem 0.9rem",
+                                borderRadius: "8px",
+                                border: `1px solid ${activeTheme.border}`,
+                                background: "transparent",
+                                color: activeTheme.text,
+                                cursor: "pointer",
+                                fontSize: "0.88rem",
+                              }}
+                            >
+                              বাতিল
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    )}
+                  </>
+                )}
+              </div>
+            </article>
+
+            {/* মন্তব্য (Comments) সেকশন */}
+            <section
+              style={{
+                background: activeTheme.card,
+                border: `1px solid ${activeTheme.border}`,
+                borderRadius: "14px",
+                padding: "1.5rem",
+                boxShadow: "0 4px 20px rgba(0,0,0,0.08)",
+              }}
+            >
+              <h2
+                style={{
+                  margin: "0 0 1rem",
+                  fontSize: "1.2rem",
+                  color: activeTheme.title,
+                }}
+              >
+                পাঠকের মন্তব্য ({comments.length})
+              </h2>
+
+              <form
+                onSubmit={handleAddComment}
+                style={{ display: "grid", gap: "0.75rem", marginBottom: "1.5rem" }}
+              >
+                <input
+                  type="text"
+                  required
+                  value={commentAuthor}
+                  onChange={(e) => setCommentAuthor(e.target.value)}
+                  placeholder="আপনার নাম লিখুন"
+                  style={{
+                    padding: "0.65rem 0.85rem",
+                    borderRadius: "8px",
+                    border: `1px solid ${activeTheme.border}`,
+                    background: activeTheme.bg,
+                    color: activeTheme.title,
+                    fontSize: "0.95rem",
+                  }}
+                />
+                <textarea
+                  required
+                  rows={3}
+                  value={commentText}
+                  onChange={(e) => setCommentText(e.target.value)}
+                  placeholder="গল্পটি কেমন লাগলো? আপনার মতামত লিখুন..."
+                  style={{
+                    padding: "0.65rem 0.85rem",
+                    borderRadius: "8px",
+                    border: `1px solid ${activeTheme.border}`,
+                    background: activeTheme.bg,
+                    color: activeTheme.text,
+                    fontSize: "0.95rem",
+                    resize: "vertical",
+                  }}
+                />
+                {commentError && (
+                  <p style={{ margin: 0, color: "#ef4444", fontSize: "0.85rem" }}>
+                    {commentError}
+                  </p>
+                )}
+                <div>
+                  <button
+                    type="submit"
+                    disabled={submittingComment}
+                    style={{
+                      padding: "0.55rem 1.2rem",
+                      borderRadius: "8px",
+                      border: "none",
+                      background: activeTheme.accent,
+                      color: theme === "dark" ? "#0f172a" : "#ffffff",
+                      fontWeight: 700,
+                      cursor: submittingComment ? "not-allowed" : "pointer",
+                      fontSize: "0.9rem",
+                    }}
+                  >
+                    {submittingComment ? "পোস্ট হচ্ছে..." : "মন্তব্য পোস্ট করুন"}
+                  </button>
+                </div>
+              </form>
+
+              {comments.length === 0 ? (
+                <p style={{ margin: 0, color: activeTheme.muted, fontSize: "0.92rem" }}>
+                  এখনো কোনো মন্তব্য নেই। প্রথম মন্তব্যটি আপনিই করুন!
+                </p>
+              ) : (
+                <div style={{ display: "grid", gap: "0.85rem" }}>
+                  {comments.map((c) => {
+                    const canDeleteComment =
+                      isAuthor || Boolean(currentUserId && c.user_id && currentUserId === c.user_id);
+                    return (
+                      <div
+                        key={c.id}
+                        style={{
+                          padding: "0.9rem 1rem",
+                          borderRadius: "10px",
+                          background: activeTheme.bg,
+                          border: `1px solid ${activeTheme.border}`,
+                        }}
+                      >
+                        <div
+                          style={{
+                            display: "flex",
+                            justifyContent: "space-between",
+                            alignItems: "center",
+                            gap: "0.5rem",
+                            marginBottom: "0.35rem",
+                          }}
+                        >
+                          <strong style={{ color: activeTheme.accent, fontSize: "0.92rem" }}>
+                            {c.author_name}
+                          </strong>
+                          {canDeleteComment && (
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteComment(c.id)}
+                              style={{
+                                background: "transparent",
+                                border: "none",
+                                color: "#ef4444",
+                                cursor: "pointer",
+                                fontSize: "0.8rem",
+                                padding: 0,
+                              }}
+                            >
+                              ডিলিট
+                            </button>
+                          )}
+                        </div>
+                        <p
+                          style={{
+                            margin: 0,
+                            color: activeTheme.text,
+                            fontSize: "0.95rem",
+                            lineHeight: 1.6,
+                            whiteSpace: "pre-wrap",
+                          }}
+                        >
+                          {c.content}
+                        </p>
+                      </div>
+                    );
+                  })}
+                </div>
               )}
-            </div>
-          </article>
+            </section>
+          </>
         )}
       </div>
     </main>
