@@ -437,15 +437,25 @@ export default function BookDetailPage() {
           audio.onerror = () => {
             URL.revokeObjectURL(url);
             audioRef.current = null;
+            setSpeechStatus("অডিও প্লে করা যায়নি — ব্রাউজার ভয়েস চেষ্টা হচ্ছে");
             speakWithBrowserFallback(fullText);
           };
 
           await audio.play();
           return;
         }
+      } else {
+        const errJson = await res.json().catch(() => null);
+        const rawErr =
+          typeof errJson?.details === "string"
+            ? errJson.details
+            : JSON.stringify(errJson || {});
+        setSpeechStatus(
+          `TTS ${res.status}: ${errJson?.voiceId || ""} ${rawErr.slice(0, 120)}`
+        );
       }
     } catch {
-      // সার্ভার TTS ব্যর্থ হলে ব্রাউজার ফলব্যাকে যাবে
+      setSpeechStatus("সার্ভার TTS সংযোগ হয়নি — ব্রাউজার ভয়েস চেষ্টা হচ্ছে");
     }
 
     if (!stopSpeechRef.current) {
