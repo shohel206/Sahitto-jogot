@@ -35,6 +35,15 @@ export default function HomePage() {
       setUserEmail(data.user?.email ?? null);
     });
 
+    const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
+      setUserEmail(session?.user?.email ?? null);
+    });
+
+    return () => {
+      listener.subscription.unsubscribe();
+    };
+  }, []);
+
   async function fetchBooks(
     pageIndex: number,
     query: string,
@@ -75,7 +84,19 @@ export default function HomePage() {
       const fetched = (data as Book[]) ?? [];
       setBooks((prev) => (append ? [...prev, ...fetched] : fetched));
       setHasMore(fetched.length === PAGE_SIZE);
-  // সার্চ, ক্যাটাগরি পরিবর্তন বা প্রথম লোডের জন্য
+      setPage(pageIndex);
+    } catch (err: unknown) {
+      const message =
+        err && typeof err === "object" && "message" in err
+          ? String((err as { message: unknown }).message)
+          : "লেখাগুলো লোড করতে সমস্যা হয়েছে।";
+      setBooksError(message);
+    } finally {
+      setLoadingBooks(false);
+      setLoadingMore(false);
+    }
+  }
+
   useEffect(() => {
     const timer = setTimeout(() => {
       fetchBooks(0, searchQuery, selectedCategory, false);
@@ -86,20 +107,6 @@ export default function HomePage() {
 
   function handleLoadMore() {
     fetchBooks(page + 1, searchQuery, selectedCategory, true);
-  }
-  }
-
-  // সার্চ বা প্রথম লোডের জন্য
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      fetchBooks(0, searchQuery, false);
-    }, 300);
-
-    return () => clearTimeout(timer);
-  }, [searchQuery]);
-
-  function handleLoadMore() {
-    fetchBooks(page + 1, searchQuery, true);
   }
 
   async function handleSignOut() {
@@ -236,7 +243,6 @@ export default function HomePage() {
               />
             </div>
 
-            {/* ক্যাটাগরি ফিল্টার বাটনসমূহ */}
             <div
               style={{
                 display: "flex",
@@ -281,7 +287,7 @@ export default function HomePage() {
               <p style={{ margin: 0, color: "#94a3b8", fontSize: "0.95rem" }}>
                 {searchQuery.trim()
                   ? "এই নামে কোনো লেখা পাওয়া যায়নি।"
-                  : "এখনো কোনো লেখা প্রকাশিত হয়নি। প্রথম লেখাটি প্রকাশ করুন!"}
+                  : "এই ক্যাটাগরিতে এখনো কোনো লেখা প্রকাশিত হয়নি।"}
               </p>
             ) : (
               <>
