@@ -249,6 +249,64 @@ export default function AuthorProfilePage() {
             </section>
 
             <section
+              style={{
+                marginTop: "1.5rem",
+                background: "#1e293b",
+                border: "1px solid #334155",
+                borderRadius: "14px",
+                padding: "1.5rem",
+              }}
+            >
+              <h2 style={{ margin: "0 0 1rem", fontSize: "1.2rem" }}>
+                {authorName}-এর লেখাগুলো ({books.length})
+              </h2>
+
+              {books.length === 0 ? (
+                <p style={{ color: "#94a3b8", margin: 0 }}>
+                  এই লেখকের কোনো প্রকাশিত লেখা এখনো নেই।
+                </p>
+              ) : (
+                <div style={{ display: "grid", gap: "0.75rem" }}>
+                  {books.map((book) => (
+                    <Link
+                      key={book.id}
+                      href={`/books/${book.id}`}
+                      style={{
+                        display: "flex",
+                        justifyContent: "space-between",
+                        alignItems: "center",
+                        padding: "0.85rem 1rem",
+                        borderRadius: "10px",
+                        background: "#0f172a",
+                        border: "1px solid #334155",
+                        textDecoration: "none",
+                        color: "#f8fafc",
+                      }}
+                    >
+                      <div>
+                        <div style={{ fontWeight: 600 }}>{book.title}</div>
+                        {book.category && (
+                          <div
+                            style={{
+                              fontSize: "0.8rem",
+                              color: "#94a3b8",
+                              marginTop: "0.2rem",
+                            }}
+                          >
+                            📂 {book.category}
+                          </div>
+                        )}
+                      </div>
+                      <span style={{ color: "#38bdf8", fontSize: "0.85rem" }}>
+                        পড়ুন →
+                      </span>
+                    </Link>
+                  ))}
+                </div>
+              )}
+            </section>
+          </>
+        )}
       </div>
 
       {showAvatarModal && authorAvatarUrl && (
