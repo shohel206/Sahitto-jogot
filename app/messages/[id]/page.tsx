@@ -48,18 +48,32 @@ export default function DirectChatPage() {
   const [callStatus, setCallStatus] = useState<"idle" | "calling" | "incoming" | "connected">("idle");
   const [isMuted, setIsMuted] = useState<boolean>(false);
   const [isCameraOff, setIsCameraOff] = useState<boolean>(false);
+  const [signalReady, setSignalReady] = useState<boolean>(false);
 
   const pcRef = useRef<RTCPeerConnection | null>(null);
   const localStreamRef = useRef<MediaStream | null>(null);
   const remoteStreamRef = useRef<MediaStream | null>(null);
   const localVideoRef = useRef<HTMLVideoElement | null>(null);
   const remoteVideoRef = useRef<HTMLVideoElement | null>(null);
+  const remoteAudioRef = useRef<HTMLAudioElement | null>(null);
   const callChannelRef = useRef<ReturnType<typeof supabase.channel> | null>(null);
   const pendingOfferRef = useRef<{
     offer: RTCSessionDescriptionInit;
     mode: "audio" | "video";
   } | null>(null);
   const iceQueueRef = useRef<RTCIceCandidateInit[]>([]);
+
+  function attachRemoteStream(stream: MediaStream) {
+    remoteStreamRef.current = stream;
+    if (remoteVideoRef.current) {
+      remoteVideoRef.current.srcObject = stream;
+      remoteVideoRef.current.play().catch(() => {});
+    }
+    if (remoteAudioRef.current) {
+      remoteAudioRef.current.srcObject = stream;
+      remoteAudioRef.current.play().catch(() => {});
+    }
+  }
 
   function cleanupCall(notifyRemote = false) {
     if (notifyRemote && currentUserId && partnerId && callChannelRef.current) {
@@ -97,6 +111,9 @@ export default function DirectChatPage() {
     if (remoteVideoRef.current) {
       remoteVideoRef.current.srcObject = null;
     }
+    if (remoteAudioRef.current) {
+      remoteAudioRef.current.srcObject = null;
+    }
 
     pendingOfferRef.current = null;
     iceQueueRef.current = [];
@@ -109,26 +126,33 @@ export default function DirectChatPage() {
   function createPeerConnection(meId: string, remoteId: string) {
     if (pcRef.current) return pcRef.current;
 
-    const pc = new RTCPeerConnection({
-      iceServers: [
-        { urls: "stun:stun.l.google.com:19302" },
-        { urls: "stun:stun1.l.google.com:19302" },
-      ],
-    });
+    const customTurnUrl = process.env.NEXT_PUBLIC_TURN_URL;
+    const customTurnUser = process.env.NEXT_PUBLIC_TURN_USERNAME;
+    const customTurnCred = process.env.NEXT_PUBLIC_TURN_CREDENTIAL;
 
-    const remoteStream = new MediaStream();
-    remoteStreamRef.current = remoteStream;
-    if (remoteVideoRef.current) {
-      remoteVideoRef.current.srcObject = remoteStream;
+    const iceServers: RTCIceServer[] = [
+      { urls: "stun:stun.l.google.com:19302" },
+      { urls: "stun:stun1.l.google.com:19302" },
+      { urls: "stun:stun2.l.google.com:19302" },
+    ];
+
+    if (customTurnUrl) {
+      iceServers.push(
+        customTurnUser && customTurnCred
+          ? { urls: customTurnUrl, username: customTurnUser, credential: customTurnCred }
+          : { urls: customTurnUrl }
+      );
     }
+
+    const pc = new RTCPeerConnection({ iceServers });
+    const remoteStream = new MediaStream();
+    attachRemoteStream(remoteStream);
 
     pc.ontrack = (event) => {
       event.streams[0]?.getTracks().forEach((track) => {
         remoteStream.addTrack(track);
       });
-      if (remoteVideoRef.current) {
-        remoteVideoRef.current.srcObject = remoteStream;
-      }
+      attachRemoteStream(remoteStream);
     };
 
     pc.onicecandidate = (event) => {
@@ -147,8 +171,11 @@ export default function DirectChatPage() {
     };
 
     pc.onconnectionstatechange = () => {
-      if (pc.connectionState === "disconnected" || pc.connectionState === "failed") {
+      if (pc.connectionState === "connected") {
+        setCallStatus("connected");
+      } else if (pc.connectionState === "disconnected" || pc.connectionState === "failed") {
         cleanupCall(false);
+        setError("কল সংযোগ বিচ্ছিন্ন হয়েছে। মোবাইল ডেটা/নেটওয়ার্কে TURN সার্ভার প্রয়োজন হতে পারে।");
       }
     };
 
@@ -158,6 +185,15 @@ export default function DirectChatPage() {
 
   async function startCall(mode: "audio" | "video") {
     if (!currentUserId || !partnerId || !callChannelRef.current) return;
+    if (!signalReady) {
+      setError("কল চ্যানেল এখনো যুক্ত হয়নি, ১-২ সেকেন্ড অপেক্ষা করে আবার চেষ্টা করুন।");
+      return;
+    }
+    if (typeof window !== "undefined" && !window.isSecureContext) {
+      setError("ভয়েস বা ভিডিও কলের জন্য HTTPS সংযোগ প্রয়োজন।");
+      return;
+    }
+
     setError(null);
 
     try {
@@ -170,8 +206,9 @@ export default function DirectChatPage() {
       setCallType(mode);
       setCallStatus("calling");
 
-      if (localVideoRef.current) {
+      if (localVideoRef.current && mode === "video") {
         localVideoRef.current.srcObject = stream;
+        localVideoRef.current.play().catch(() => {});
       }
 
       const pc = createPeerConnection(currentUserId, partnerId);
@@ -219,8 +256,9 @@ export default function DirectChatPage() {
       setCallType(mode);
       setCallStatus("connected");
 
-      if (localVideoRef.current) {
+      if (localVideoRef.current && mode === "video") {
         localVideoRef.current.srcObject = stream;
+        localVideoRef.current.play().catch(() => {});
       }
 
       const pc = createPeerConnection(currentUserId, partnerId);
@@ -277,6 +315,16 @@ export default function DirectChatPage() {
   }
 
   useEffect(() => {
+    if (callType === "video" && localStreamRef.current && localVideoRef.current) {
+      localVideoRef.current.srcObject = localStreamRef.current;
+      localVideoRef.current.play().catch(() => {});
+    }
+    if (remoteStreamRef.current) {
+      attachRemoteStream(remoteStreamRef.current);
+    }
+  }, [callType, callStatus]);
+
+  useEffect(() => {
     if (!partnerId) return;
 
     let channel: ReturnType<typeof supabase.channel> | null = null;
@@ -285,6 +333,7 @@ export default function DirectChatPage() {
     async function initChat() {
       setLoading(true);
       setError(null);
+      setSignalReady(false);
 
       try {
         const { data: userData } = await supabase.auth.getUser();
@@ -396,7 +445,7 @@ export default function DirectChatPage() {
         // WebRTC কল সিগন্যালিং চ্যানেল
         const roomKey = [me.id, partnerId].sort().join("-");
         signalChannel = supabase
-          .channel(`call-room-${roomKey}`)
+          .channel(`call-room-${roomKey}`, { config: { broadcast: { self: false } } })
           .on("broadcast", { event: "call-signal" }, async ({ payload }) => {
             if (!payload || payload.to !== me.id || payload.from !== partnerId) {
               return;
@@ -430,7 +479,11 @@ export default function DirectChatPage() {
               cleanupCall(false);
             }
           })
-          .subscribe();
+          .subscribe((status) => {
+            if (status === "SUBSCRIBED") {
+              setSignalReady(true);
+            }
+          });
 
         callChannelRef.current = signalChannel;
       } catch (err: unknown) {
@@ -451,6 +504,7 @@ export default function DirectChatPage() {
         supabase.removeChannel(signalChannel);
       }
       callChannelRef.current = null;
+      setSignalReady(false);
     };
   }, [partnerId, router]);
 
@@ -494,6 +548,7 @@ export default function DirectChatPage() {
 
   return (
     <main style={{ minHeight: "100vh", background: "#0f172a", color: "#f8fafc", padding: "1.25rem" }}>
+      <audio ref={remoteAudioRef} autoPlay playsInline />
       <div style={{ maxWidth: "720px", margin: "0 auto", display: "grid", gap: "1rem" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
           <div style={{ display: "flex", gap: "0.9rem", alignItems: "center" }}>
@@ -561,7 +616,9 @@ export default function DirectChatPage() {
             )}
             <div>
               <div style={{ fontWeight: 700, fontSize: "1.05rem" }}>{partnerName}</div>
-              <div style={{ fontSize: "0.8rem", color: "#94a3b8" }}>সরাসরি বার্তা</div>
+              <div style={{ fontSize: "0.8rem", color: signalReady ? "#86efac" : "#94a3b8" }}>
+                {signalReady ? "সরাসরি বার্তা • কল প্রস্তুত" : "সরাসরি বার্তা • সংযোগ হচ্ছে..."}
+              </div>
             </div>
           </div>
 
@@ -569,7 +626,7 @@ export default function DirectChatPage() {
             <button
               type="button"
               onClick={() => startCall("audio")}
-              disabled={callStatus !== "idle"}
+              disabled={callStatus !== "idle" || !signalReady}
               style={{
                 padding: "0.5rem 0.75rem",
                 borderRadius: "10px",
@@ -577,7 +634,7 @@ export default function DirectChatPage() {
                 background: "rgba(56, 189, 248, 0.12)",
                 color: "#38bdf8",
                 fontWeight: 700,
-                cursor: callStatus === "idle" ? "pointer" : "not-allowed",
+                cursor: callStatus === "idle" && signalReady ? "pointer" : "not-allowed",
                 fontSize: "0.88rem",
               }}
             >
@@ -586,7 +643,7 @@ export default function DirectChatPage() {
             <button
               type="button"
               onClick={() => startCall("video")}
-              disabled={callStatus !== "idle"}
+              disabled={callStatus !== "idle" || !signalReady}
               style={{
                 padding: "0.5rem 0.75rem",
                 borderRadius: "10px",
@@ -594,7 +651,7 @@ export default function DirectChatPage() {
                 background: "rgba(34, 197, 94, 0.14)",
                 color: "#86efac",
                 fontWeight: 700,
-                cursor: callStatus === "idle" ? "pointer" : "not-allowed",
+                cursor: callStatus === "idle" && signalReady ? "pointer" : "not-allowed",
                 fontSize: "0.88rem",
               }}
             >
