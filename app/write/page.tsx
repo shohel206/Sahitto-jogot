@@ -6,11 +6,14 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 
+const CATEGORIES = ["গল্প", "উপন্যাস", "কবিতা", "প্রবন্ধ", "হরর", "থ্রিলার", "অন্যান্য"];
+
 export default function WritePage() {
   const router = useRouter();
   const [userId, setUserId] = useState<string | null>(null);
   const [title, setTitle] = useState("");
   const [authorName, setAuthorName] = useState("");
+  const [category, setCategory] = useState("গল্প");
   const [content, setContent] = useState("");
   const [coverFile, setCoverFile] = useState<File | null>(null);
   const [loading, setLoading] = useState(false);
@@ -58,6 +61,7 @@ export default function WritePage() {
       const { error: insertError } = await supabase.from("books").insert({
         title,
         author_name: authorName,
+        category,
         content,
         cover_url: coverUrl,
         user_id: userId,
@@ -68,6 +72,7 @@ export default function WritePage() {
       setSuccess("আপনার লেখাটি সফলভাবে প্রকাশিত হয়েছে!");
       setTitle("");
       setAuthorName("");
+      setCategory("গল্প");
       setContent("");
       setCoverFile(null);
     } catch (err: unknown) {
@@ -147,6 +152,28 @@ export default function WritePage() {
                 color: "#f8fafc",
               }}
             />
+          </label>
+
+          <label style={{ display: "grid", gap: "0.35rem", fontSize: "0.9rem" }}>
+            ক্যাটাগরি
+            <select
+              value={category}
+              onChange={(e) => setCategory(e.target.value)}
+              style={{
+                padding: "0.7rem 0.8rem",
+                borderRadius: "8px",
+                border: "1px solid #475569",
+                background: "#0f172a",
+                color: "#f8fafc",
+                fontSize: "0.95rem",
+              }}
+            >
+              {CATEGORIES.map((cat) => (
+                <option key={cat} value={cat}>
+                  {cat}
+                </option>
+              ))}
+            </select>
           </label>
 
           <label style={{ display: "grid", gap: "0.35rem", fontSize: "0.9rem" }}>
