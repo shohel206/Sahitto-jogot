@@ -18,6 +18,7 @@ export default function ProfilePage() {
   const router = useRouter();
   const [userEmail, setUserEmail] = useState<string | null>(null);
   const [fullName, setFullName] = useState("");
+  const [bio, setBio] = useState("");
   const [myBooks, setMyBooks] = useState<MyBook[]>([]);
   const [bookmarkedBooks, setBookmarkedBooks] = useState<MyBook[]>([]);
   const [loading, setLoading] = useState(true);
@@ -40,6 +41,7 @@ export default function ProfilePage() {
         user.user_metadata?.username ||
         "";
       setFullName(String(existingName));
+      setBio(String(user.user_metadata?.bio || ""));
 
       // লেখকের নিজের প্রকাশিত সব লেখা লোড করা
       const { data: booksData } = await supabase
@@ -81,11 +83,11 @@ export default function ProfilePage() {
 
     try {
       const { error: updateError } = await supabase.auth.updateUser({
-        data: { full_name: trimmed },
+        data: { full_name: trimmed, bio: bio.trim() },
       });
 
       if (updateError) throw updateError;
-      setMessage("আপনার নাম সফলভাবে সেভ হয়েছে! এখন মন্তব্যে এই নামটিই দেখাবে।");
+      setMessage("আপনার নাম ও বায়ো সফলভাবে সেভ হয়েছে!");
     } catch (err: unknown) {
       const msg =
         err && typeof err === "object" && "message" in err
@@ -132,6 +134,19 @@ export default function ProfilePage() {
               padding: "1.5rem",
             }}
           >
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.75rem" }}>
+              <div style={{ padding: "0.75rem", borderRadius: "8px", background: "#0f172a", border: "1px solid #334155" }}>
+                <div style={{ fontSize: "0.78rem", color: "#94a3b8" }}>মোট লেখা</div>
+                <div style={{ fontSize: "1.25rem", fontWeight: 700, color: "#38bdf8" }}>{myBooks.length}</div>
+              </div>
+              <div style={{ padding: "0.75rem", borderRadius: "8px", background: "#0f172a", border: "1px solid #334155" }}>
+                <div style={{ fontSize: "0.78rem", color: "#94a3b8" }}>মোট লাইক</div>
+                <div style={{ fontSize: "1.25rem", fontWeight: 700, color: "#f43f5e" }}>
+                  {myBooks.reduce((sum, b) => sum + (b.likes_count || 0), 0)}
+                </div>
+              </div>
+            </div>
+
             <div>
               <p style={{ margin: "0 0 0.25rem", color: "#94a3b8", fontSize: "0.85rem" }}>
                 ইমেইল
@@ -156,6 +171,25 @@ export default function ProfilePage() {
                   background: "#0f172a",
                   color: "#f8fafc",
                   fontSize: "0.95rem",
+                }}
+              />
+            </label>
+
+            <label style={{ display: "grid", gap: "0.35rem", fontSize: "0.9rem" }}>
+              লেখক পরিচিতি / বায়ো (ঐচ্ছিক)
+              <textarea
+                rows={3}
+                value={bio}
+                onChange={(e) => setBio(e.target.value)}
+                placeholder="নিজের সম্পর্কে সংক্ষেপে কিছু লিখুন..."
+                style={{
+                  padding: "0.7rem 0.85rem",
+                  borderRadius: "8px",
+                  border: "1px solid #475569",
+                  background: "#0f172a",
+                  color: "#f8fafc",
+                  fontSize: "0.92rem",
+                  resize: "vertical",
                 }}
               />
             </label>
