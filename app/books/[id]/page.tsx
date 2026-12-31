@@ -14,6 +14,7 @@ interface Book {
   content: string | null;
   cover_url: string | null;
   likes_count?: number | null;
+  views_count?: number | null;
   user_id?: string | null;
   created_at?: string;
 }
@@ -87,6 +88,8 @@ export default function BookDetailPage() {
   const [shared, setShared] = useState(false);
   const [liking, setLiking] = useState(false);
   const [hasLiked, setHasLiked] = useState(false);
+  const [isBookmarked, setIsBookmarked] = useState(false);
+  const [bookmarkLoading, setBookmarkLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   // কমেন্ট স্টেট
@@ -147,12 +150,33 @@ export default function BookDetailPage() {
       try {
         const { data, error: fetchError } = await supabase
           .from("books")
-          .select("id, title, author_name, category, content, cover_url, likes_count, user_id, created_at")
+          .select(
+            "id, title, author_name, category, content, cover_url, likes_count, views_count, user_id, created_at"
+          )
           .eq("id", bookId)
           .single();
 
         if (fetchError) throw fetchError;
         setBook(data as Book);
+
+        // ভিউ কাউন্টার ১ বাড়ানো (RPC)
+        supabase.rpc("increment_book_views", { book_row_id: bookId }).then(({ data: newViews }) => {
+          if (typeof newViews === "number") {
+            setBook((prev) => (prev ? { ...prev, views_count: newViews } : prev));
+          }
+        });
+
+        // বুকমার্ক করা আছে কিনা যাচাই করা
+        const { data: userData } = await supabase.auth.getUser();
+        if (userData.user) {
+          const { data: bm } = await supabase
+            .from("bookmarks")
+            .select("id")
+            .eq("user_id", userData.user.id)
+            .eq("book_id", bookId)
+            .maybeSingle();
+          setIsBookmarked(Boolean(bm));
+        }
 
         const { data: commentsData } = await supabase
           .from("comments")
@@ -182,37 +206,37 @@ export default function BookDetailPage() {
       await navigator.clipboard.writeText(textToCopy);
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
-    } catch {
-      const textarea = document.createElement("textarea");
-      textarea.value = textToCopy;
-      document.body.appendChild(textarea);
-      textarea.select();
-      document.execCommand("copy");
-      document.body.removeChild(textarea);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
+  async function handleToggleBookmark() {
+    if (!book || bookmarkLoading) return;
+    if (!currentUserId) {
+      setError("বুকমার্ক সেভ করতে অনুগ্রহ করে লগইন করুন।");
+      return;
     }
-  }
-
-  async function handleShare() {
-    if (!book) return;
-    const shareUrl = typeof window !== "undefined" ? window.location.href : "";
-    const shareData = {
-      title: book.title,
-      text: `${book.title} — লেখক: ${book.author_name || "অজানা লেখক"}`,
-      url: shareUrl,
-    };
-
+    setBookmarkLoading(true);
     try {
-      if (navigator.share) {
-        await navigator.share(shareData);
+      if (isBookmarked) {
+        const { error: delError } = await supabase
+          .from("bookmarks")
+          .delete()
+          .eq("user_id", currentUserId)
+          .eq("book_id", book.id);
+        if (delError) throw delError;
+        setIsBookmarked(false);
       } else {
-        await navigator.clipboard.writeText(shareUrl);
-        setShared(true);
-        setTimeout(() => setShared(false), 2000);
+        const { error: insError } = await supabase
+          .from("bookmarks")
+          .insert({ user_id: currentUserId, book_id: book.id });
+        if (insError) throw insError;
+        setIsBookmarked(true);
       }
-    } catch {
-      // ইউজার শেয়ার বাতিল করলে কিছু করবে না
+    } catch (err: unknown) {
+      const message =
+        err && typeof err === "object" && "message" in err
+          ? String((err as { message: unknown }).message)
+          : "বুকমার্ক আপডেট করতে সমস্যা হয়েছে।";
+      setError(message);
+    } finally {
+      setBookmarkLoading(false);
     }
   }
 
@@ -400,9 +424,9 @@ export default function BookDetailPage() {
 
   const isAuthor = Boolean(currentUserId && book?.user_id && currentUserId === book.user_id);
   const activeTheme = THEMES[theme];
-
-  return (
-    <main
+  const readingMinutes = book?.content
+    ? Math.max(1, Math.ceil(book.content.trim().split(/\s+/).filter(Boolean).length / 180))
+    : 1;
       style={{
         minHeight: "100vh",
         background: activeTheme.bg,
@@ -719,9 +743,28 @@ export default function BookDetailPage() {
                       <p style={{ margin: 0, color: activeTheme.accent, fontSize: "0.95rem" }}>
                         লেখক: {book.author_name || "অজানা লেখক"}
                         {book.category ? ` • ${book.category}` : ""}
+                        {` • 👁️ ${book.views_count || 0} • ~${readingMinutes} মিনিট`}
                       </p>
 
                       <div style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem" }}>
+                        <button
+                          type="button"
+                          onClick={handleToggleBookmark}
+                          disabled={bookmarkLoading}
+                          style={{
+                            padding: "0.45rem 0.85rem",
+                            borderRadius: "8px",
+                            border: `1px solid ${isBookmarked ? "#f59e0b" : activeTheme.border}`,
+                            background: isBookmarked ? "rgba(245,158,11,0.15)" : "transparent",
+                            color: isBookmarked ? "#f59e0b" : activeTheme.text,
+                            cursor: bookmarkLoading ? "not-allowed" : "pointer",
+                            fontSize: "0.85rem",
+                            fontWeight: 600,
+                          }}
+                        >
+                          {isBookmarked ? "🔖 সেভ করা আছে" : "🔖 সেভ করুন"}
+                        </button>
+
                         <button
                           type="button"
                           onClick={handleLike}
