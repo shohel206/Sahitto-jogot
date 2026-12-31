@@ -416,57 +416,38 @@ export default function BookDetailPage() {
     const sampleText = fullText.slice(0, 380);
 
     try {
-      const res = await fetch(`/api/tts?text=${encodeURIComponent(sampleText)}`, {
-        cache: "no-store",
-      });
+      const audioUrl = `/api/tts?text=${encodeURIComponent(sampleText)}&t=${Date.now()}`;
+      const audio = new Audio();
+      audio.preload = "auto";
+      audio.src = audioUrl;
+      audioRef.current = audio;
 
-      if (res.ok) {
-        const blob = await res.blob();
-        if (blob.size > 500 && !stopSpeechRef.current) {
-          const url = URL.createObjectURL(blob);
-          const audio = new Audio(url);
-          audioRef.current = audio;
+      audio.onloadedmetadata = () => {
+        if (!stopSpeechRef.current) {
           setSpeechStatus("ElevenLabs অডিও চলছে...");
-
-          audio.onended = () => {
-            URL.revokeObjectURL(url);
-            audioRef.current = null;
-            setIsSpeaking(false);
-            setSpeechStatus(null);
-          };
-          audio.onerror = () => {
-            URL.revokeObjectURL(url);
-            audioRef.current = null;
-            setSpeechStatus("MP3 প্লে হয়নি — ব্রাউজার ভয়েস চেষ্টা হচ্ছে");
-            speakWithBrowserFallback(fullText);
-          };
-
-          try {
-            await audio.play();
-            return;
-          } catch (playErr) {
-            URL.revokeObjectURL(url);
-            audioRef.current = null;
-            const msg = playErr instanceof Error ? playErr.message : "Autoplay/Audio blocked";
-            setSpeechStatus(`অডিও প্লে ব্লকড (${msg}) — ব্রাউজার ভয়েস চেষ্টা হচ্ছে`);
-          }
         }
-      } else {
-        const errJson = await res.json().catch(() => null);
-        const rawErr =
-          typeof errJson?.details === "string"
-            ? errJson.details
-            : JSON.stringify(errJson || {});
-        setSpeechStatus(
-          `TTS ${res.status}: ${errJson?.voiceId || ""} ${rawErr.slice(0, 120)}`
-        );
-      }
-    } catch {
-      setSpeechStatus("সার্ভার TTS সংযোগ হয়নি — ব্রাউজার ভয়েস চেষ্টা হচ্ছে");
-    }
+      };
 
-    if (!stopSpeechRef.current) {
-      speakWithBrowserFallback(fullText);
+      audio.onended = () => {
+        audioRef.current = null;
+        setIsSpeaking(false);
+        setSpeechStatus(null);
+      };
+
+      audio.onerror = () => {
+        audioRef.current = null;
+        setSpeechStatus("MP3 প্লে হয়নি — ব্রাউজার ভয়েস চেষ্টা হচ্ছে");
+        speakWithBrowserFallback(fullText);
+      };
+
+      await audio.play();
+    } catch (playErr) {
+      audioRef.current = null;
+      const msg = playErr instanceof Error ? playErr.message : "Autoplay/Audio blocked";
+      setSpeechStatus(`অডিও প্লে ব্লকড (${msg}) — ব্রাউজার ভয়েস চেষ্টা হচ্ছে`);
+      if (!stopSpeechRef.current) {
+        speakWithBrowserFallback(fullText);
+      }
     }
   }
 
