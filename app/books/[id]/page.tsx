@@ -150,26 +150,34 @@ export default function BookDetailPage() {
         minHeight: "100vh",
         background: activeTheme.bg,
         color: activeTheme.text,
-        padding: "1.5rem",
+        padding: "5.25rem 1.5rem 2rem",
         transition: "background 0.25s ease, color 0.25s ease",
       }}
     >
-      <div style={{ maxWidth: "740px", margin: "0 auto" }}>
+      {/* সবসময় স্ক্রিনের ওপরে ফিক্সড রিডার কন্ট্রোল বার */}
+      <div
+        style={{
+          position: "fixed",
+          top: 0,
+          left: 0,
+          right: 0,
+          zIndex: 50,
+          background: activeTheme.bg,
+          borderBottom: `1px solid ${activeTheme.border}`,
+          padding: "0.75rem 1.25rem",
+          boxShadow: "0 2px 10px rgba(0,0,0,0.18)",
+          transition: "background 0.25s ease",
+        }}
+      >
         <div
           style={{
-            position: "sticky",
-            top: 0,
-            zIndex: 20,
-            background: activeTheme.bg,
-            borderBottom: `1px solid ${activeTheme.border}`,
-            padding: "0.75rem 0",
+            maxWidth: "740px",
+            margin: "0 auto",
             display: "flex",
             flexWrap: "wrap",
             justifyContent: "space-between",
             alignItems: "center",
-            gap: "0.75rem",
-            marginBottom: "1.25rem",
-            transition: "background 0.25s ease",
+            gap: "0.65rem",
           }}
         >
           <Link
@@ -268,7 +276,9 @@ export default function BookDetailPage() {
             </button>
           </div>
         </div>
+      </div>
 
+      <div style={{ maxWidth: "740px", margin: "0 auto" }}>
         {loading ? (
           <div
             style={{
