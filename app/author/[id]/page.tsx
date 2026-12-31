@@ -45,16 +45,21 @@ export default function AuthorProfilePage() {
           }
         }
 
-        // পাবলিক profiles টেবিল থেকে লেখকের ছবি আনার চেষ্টা (যদি টেবিল থাকে)
+        // পাবলিক profiles টেবিল থেকে full_name, display_name ও avatar_url আনা
         const { data: profileData } = await supabase
           .from("profiles")
-          .select("avatar_url, full_name")
+          .select("avatar_url, full_name, display_name")
           .eq("id", authorId)
           .maybeSingle();
 
         if (profileData) {
-          if (profileData.avatar_url) setAuthorAvatarUrl(String(profileData.avatar_url));
-          if (profileData.full_name) setAuthorName(String(profileData.full_name));
+          if (profileData.avatar_url) {
+            setAuthorAvatarUrl(String(profileData.avatar_url));
+          }
+          const resolvedName = profileData.full_name || profileData.display_name;
+          if (resolvedName) {
+            setAuthorName(String(resolvedName));
+          }
         }
 
         // লেখকের সব গল্প লোড করা
@@ -66,7 +71,7 @@ export default function AuthorProfilePage() {
 
         const list = (booksData as AuthorBook[]) ?? [];
         setBooks(list);
-        if (list.length > 0 && list[0].author_name) {
+        if (list.length > 0 && list[0].author_name && !profileData?.full_name && !profileData?.display_name) {
           setAuthorName(list[0].author_name);
         }
 
