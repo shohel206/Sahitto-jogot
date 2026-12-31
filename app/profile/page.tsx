@@ -145,16 +145,17 @@ export default function ProfilePage() {
       const uniqueIds = Array.from(new Set(targetIds));
       const peopleMap = new Map<string, FollowPerson>();
 
-      // ১. profiles টেবিল থেকে নাম ও ছবি আনা
+      // ১. profiles টেবিল থেকে full_name, display_name ও avatar_url আনা
       const { data: profs } = await supabase
         .from("profiles")
-        .select("id, full_name, avatar_url")
+        .select("id, full_name, display_name, avatar_url")
         .in("id", uniqueIds);
 
       for (const p of profs ?? []) {
+        const resolvedName = p.full_name || p.display_name || "পাঠক/লেখক";
         peopleMap.set(p.id, {
           id: p.id,
-          name: p.full_name || "পাঠক/লেখক",
+          name: resolvedName,
           avatar_url: p.avatar_url || null,
         });
       }
@@ -224,10 +225,11 @@ export default function ProfilePage() {
       });
       if (updateError) throw updateError;
 
-      // পাবলিক profiles টেবিলেও ছবি ও নাম সেভ করা (যাতে লেখকের পেজে অন্যরাও দেখতে পান)
+      // পাবলিক profiles টেবিলেও ছবি ও নাম (display_name ও full_name) সেভ করা
       await supabase.from("profiles").upsert({
         id: userId,
-        full_name: fullName.trim(),
+        display_name: fullName.trim() || "পাঠক/লেখক",
+        full_name: fullName.trim() || "পাঠক/লেখক",
         bio: bio.trim(),
         avatar_url: nextAvatarUrl,
       });
