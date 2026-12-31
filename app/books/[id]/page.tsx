@@ -17,6 +17,16 @@ interface Book {
   created_at?: string;
 }
 
+interface CommentItem {
+  id: string;
+  book_id: string;
+  user_id: string;
+  parent_id?: string | null;
+  author_name?: string | null;
+  content: string;
+  created_at?: string;
+}
+
 type ThemeKey = "dark" | "light" | "sepia";
 
 const THEMES: Record<
@@ -78,6 +88,7 @@ export default function BookDetailPage() {
 
   const [book, setBook] = useState<Book | null>(null);
   const [userId, setUserId] = useState<string | null>(null);
+  const [userName, setUserName] = useState<string>("পাঠক");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -96,7 +107,25 @@ export default function BookDetailPage() {
   const [audioLoading, setAudioLoading] = useState<boolean>(false);
   const audioRef = useRef<HTMLAudioElement | null>(null);
 
+  // কমেন্ট, রিপ্লাই, এডিট ও ডিলিট
+  const [comments, setComments] = useState<CommentItem[]>([]);
+  const [commentText, setCommentText] = useState("");
+  const [commentSubmitting, setCommentSubmitting] = useState(false);
+  const [replyToId, setReplyToId] = useState<string | null>(null);
+  const [replyText, setReplyText] = useState("");
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editText, setEditText] = useState("");
+
   const activeTheme = THEMES[theme];
+
+  async function loadComments(targetBookId: string) {
+    const { data } = await supabase
+      .from("comments")
+      .select("*")
+      .eq("book_id", targetBookId)
+      .order("created_at", { ascending: true });
+    setComments((data as CommentItem[]) ?? []);
+  }
 
   useEffect(() => {
     if (!bookId) return;
@@ -110,6 +139,8 @@ export default function BookDetailPage() {
         const me = userData.user;
         if (me) {
           setUserId(me.id);
+          const meta = me.user_metadata ?? {};
+          setUserName(String(meta.full_name || meta.name || meta.username || "পাঠক"));
         }
 
         const { data, error: fetchError } = await supabase
@@ -125,7 +156,6 @@ export default function BookDetailPage() {
         const loadedBook = data as Book;
         setBook(loadedBook);
 
-        // রিডিং হিস্ট্রিতে সেভ করা
         if (me) {
           await supabase.from("reading_history").upsert(
             {
@@ -137,7 +167,6 @@ export default function BookDetailPage() {
           );
         }
 
-        // লেখকের ফলোয়ার সংখ্যা লোড করা
         if (loadedBook.user_id) {
           const { count: fCount } = await supabase
             .from("follows")
@@ -155,6 +184,8 @@ export default function BookDetailPage() {
             setIsFollowing(Boolean(myFollow));
           }
         }
+
+        await loadComments(loadedBook.id);
       } catch (err: unknown) {
         setError(err instanceof Error ? err.message : "লোড করতে সমস্যা হয়েছে।");
       } finally {
@@ -239,8 +270,98 @@ export default function BookDetailPage() {
     };
   }
 
+  async function handleAddComment(e: React.FormEvent) {
+    e.preventDefault();
+    if (!userId) {
+      router.push("/auth");
+      return;
+    }
+    if (!book || !commentText.trim() || commentSubmitting) return;
+
+    setCommentSubmitting(true);
+    try {
+      const { error: insertError } = await supabase.from("comments").insert({
+        book_id: book.id,
+        user_id: userId,
+        author_name: userName,
+        content: commentText.trim(),
+        parent_id: null,
+      });
+      if (!insertError) {
+        setCommentText("");
+        await loadComments(book.id);
+      }
+    } finally {
+      setCommentSubmitting(false);
+    }
+  }
+
+  async function handleAddReply(parentId: string) {
+    if (!userId) {
+      router.push("/auth");
+      return;
+    }
+    if (!book || !replyText.trim() || commentSubmitting) return;
+
+    setCommentSubmitting(true);
+    try {
+      const { error: insertError } = await supabase.from("comments").insert({
+        book_id: book.id,
+        user_id: userId,
+        author_name: userName,
+        content: replyText.trim(),
+        parent_id: parentId,
+      });
+      if (!insertError) {
+        setReplyText("");
+        setReplyToId(null);
+        await loadComments(book.id);
+      }
+    } finally {
+      setCommentSubmitting(false);
+    }
+  }
+
+  async function handleSaveEdit(commentId: string) {
+    if (!book || !editText.trim()) return;
+    const { error: updateError } = await supabase
+      .from("comments")
+      .update({ content: editText.trim() })
+      .eq("id", commentId)
+      .eq("user_id", userId ?? "");
+
+    if (!updateError) {
+      setEditingId(null);
+      setEditText("");
+      await loadComments(book.id);
+    }
+  }
+
+  async function handleDeleteComment(commentId: string) {
+    if (!book || !userId) return;
+    await supabase
+      .from("comments")
+      .delete()
+      .eq("parent_id", commentId)
+      .eq("user_id", userId);
+    await supabase
+      .from("comments")
+      .delete()
+      .eq("id", commentId)
+      .eq("user_id", userId);
+    await loadComments(book.id);
+  }
+
   const wordCount = book?.content ? book.content.trim().split(/\s+/).length : 0;
   const readTimeMin = Math.max(1, Math.ceil(wordCount / 180));
+  const rootComments = comments.filter((c) => !c.parent_id);
+  const repliesByParent = comments.reduce<Record<string, CommentItem[]>>((acc, c) => {
+    if (c.parent_id) {
+      acc[c.parent_id] = acc[c.parent_id] || [];
+      acc[c.parent_id].push(c);
+    }
+    return acc;
+  }, {});
 
   return (
     <main
@@ -271,198 +392,466 @@ export default function BookDetailPage() {
         ) : error || !book ? (
           <p style={{ color: "#ef4444" }}>{error || "গল্পটি পাওয়া যায়নি।"}</p>
         ) : (
-          <article
-            style={{
-              background: activeTheme.card,
-              border: `1px solid ${activeTheme.border}`,
-              borderRadius: "16px",
-              padding: "1.5rem",
-            }}
-          >
-            <h1 style={{ margin: "0 0 0.75rem", fontSize: "1.75rem", lineHeight: 1.3 }}>
-              {book.title}
-            </h1>
-
-            <div
+          <>
+            <article
               style={{
-                display: "flex",
-                flexWrap: "wrap",
-                gap: "0.75rem",
-                fontSize: "0.85rem",
-                color: activeTheme.muted,
-                marginBottom: "1.25rem",
-              }}
-            >
-              {book.category && <span>📂 {book.category}</span>}
-              <span>⏱️ পড়তে সময় লাগবে ~{readTimeMin} মিনিট</span>
-              <span>📝 {wordCount} শব্দ</span>
-            </div>
-
-            {/* লেখকের নাম (ক্লিকেবল লিংক) ও ফলো বাটন */}
-            <div
-              style={{
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "space-between",
-                flexWrap: "wrap",
-                gap: "0.75rem",
-                padding: "0.85rem 1rem",
-                borderRadius: "12px",
-                background: activeTheme.inputBg,
+                background: activeTheme.card,
                 border: `1px solid ${activeTheme.border}`,
-                marginBottom: "1.25rem",
+                borderRadius: "16px",
+                padding: "1.5rem",
               }}
             >
-              <div>
-                <Link
-                  href={`/author/${book.user_id}`}
-                  style={{
-                    fontWeight: 700,
-                    fontSize: "0.95rem",
-                    color: activeTheme.accent,
-                    textDecoration: "none",
-                  }}
-                >
-                  ✍️ {book.author_name || "অজানা লেখক"}
-                </Link>
-                <div style={{ fontSize: "0.8rem", color: activeTheme.muted }}>
-                  ফলোয়ার: {authorFollowersCount}
-                </div>
+              <h1 style={{ margin: "0 0 0.75rem", fontSize: "1.75rem", lineHeight: 1.3 }}>
+                {book.title}
+              </h1>
+
+              <div
+                style={{
+                  display: "flex",
+                  flexWrap: "wrap",
+                  gap: "0.75rem",
+                  fontSize: "0.85rem",
+                  color: activeTheme.muted,
+                  marginBottom: "1.25rem",
+                }}
+              >
+                {book.category && <span>📂 {book.category}</span>}
+                <span>⏱️ পড়তে সময় লাগবে ~{readTimeMin} মিনিট</span>
+                <span>📝 {wordCount} শব্দ</span>
               </div>
 
-              {userId && userId !== book.user_id && (
+              <div
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  flexWrap: "wrap",
+                  gap: "0.75rem",
+                  padding: "0.85rem 1rem",
+                  borderRadius: "12px",
+                  background: activeTheme.inputBg,
+                  border: `1px solid ${activeTheme.border}`,
+                  marginBottom: "1.25rem",
+                }}
+              >
+                <div>
+                  <Link
+                    href={`/author/${book.user_id}`}
+                    style={{
+                      fontWeight: 700,
+                      fontSize: "0.95rem",
+                      color: activeTheme.accent,
+                      textDecoration: "none",
+                    }}
+                  >
+                    ✍️ {book.author_name || "অজানা লেখক"}
+                  </Link>
+                  <div style={{ fontSize: "0.8rem", color: activeTheme.muted }}>
+                    ফলোয়ার: {authorFollowersCount}
+                  </div>
+                </div>
+
+                {userId && userId !== book.user_id && (
+                  <button
+                    type="button"
+                    onClick={handleToggleFollow}
+                    disabled={followLoading}
+                    style={{
+                      padding: "0.45rem 1rem",
+                      borderRadius: "999px",
+                      border: isFollowing ? `1px solid ${activeTheme.border}` : "none",
+                      background: isFollowing ? activeTheme.card : activeTheme.accent,
+                      color: isFollowing ? activeTheme.text : "#0f172a",
+                      fontWeight: 700,
+                      fontSize: "0.85rem",
+                      cursor: "pointer",
+                    }}
+                  >
+                    {isFollowing ? "✓ ফলোয়িং" : "+ ফলো করুন"}
+                  </button>
+                )}
+              </div>
+
+              <div
+                style={{
+                  display: "flex",
+                  flexWrap: "wrap",
+                  gap: "0.65rem",
+                  alignItems: "center",
+                  padding: "0.85rem 1rem",
+                  borderRadius: "12px",
+                  background: activeTheme.inputBg,
+                  border: `1px solid ${activeTheme.border}`,
+                  marginBottom: "1.5rem",
+                }}
+              >
                 <button
                   type="button"
-                  onClick={handleToggleFollow}
-                  disabled={followLoading}
+                  onClick={() =>
+                    setTheme((t) => (t === "dark" ? "light" : t === "light" ? "sepia" : "dark"))
+                  }
                   style={{
-                    padding: "0.45rem 1rem",
-                    borderRadius: "999px",
-                    border: isFollowing ? `1px solid ${activeTheme.border}` : "none",
-                    background: isFollowing ? activeTheme.card : activeTheme.accent,
-                    color: isFollowing ? activeTheme.text : "#0f172a",
-                    fontWeight: 700,
+                    padding: "0.4rem 0.8rem",
+                    borderRadius: "8px",
+                    border: `1px solid ${activeTheme.border}`,
+                    background: activeTheme.card,
+                    color: activeTheme.text,
+                    cursor: "pointer",
                     fontSize: "0.85rem",
+                  }}
+                >
+                  🎨 {activeTheme.name}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setFontSize((s) => Math.max(14, s - 2))}
+                  style={{
+                    padding: "0.4rem 0.7rem",
+                    borderRadius: "8px",
+                    border: `1px solid ${activeTheme.border}`,
+                    background: activeTheme.card,
+                    color: activeTheme.text,
+                    cursor: "pointer",
+                    fontSize: "0.85rem",
+                  }}
+                >
+                  A-
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setFontSize((s) => Math.min(28, s + 2))}
+                  style={{
+                    padding: "0.4rem 0.7rem",
+                    borderRadius: "8px",
+                    border: `1px solid ${activeTheme.border}`,
+                    background: activeTheme.card,
+                    color: activeTheme.text,
+                    cursor: "pointer",
+                    fontSize: "0.85rem",
+                  }}
+                >
+                  A+
+                </button>
+
+                <select
+                  value={selectedVoice}
+                  onChange={(e) => setSelectedVoice(e.target.value)}
+                  style={{
+                    padding: "0.4rem 0.65rem",
+                    borderRadius: "8px",
+                    border: `1px solid ${activeTheme.border}`,
+                    background: activeTheme.card,
+                    color: activeTheme.text,
+                    fontSize: "0.85rem",
+                  }}
+                >
+                  {VOICE_OPTIONS.map((v) => (
+                    <option key={v.id} value={v.id}>
+                      {v.label}
+                    </option>
+                  ))}
+                </select>
+
+                <button
+                  type="button"
+                  onClick={handleToggleSpeech}
+                  disabled={audioLoading}
+                  style={{
+                    padding: "0.4rem 0.9rem",
+                    borderRadius: "8px",
+                    border: "none",
+                    background: activeTheme.accent,
+                    color: "#0f172a",
+                    fontWeight: 700,
+                    cursor: "pointer",
+                    fontSize: "0.85rem",
+                  }}
+                >
+                  {audioLoading ? "লোড হচ্ছে..." : isSpeaking ? "⏹ থামান" : "🔊 শুনুন"}
+                </button>
+              </div>
+
+              <div
+                style={{
+                  fontSize: `${fontSize}px`,
+                  lineHeight: 1.85,
+                  whiteSpace: "pre-wrap",
+                }}
+              >
+                {book.content}
+              </div>
+            </article>
+
+            {/* কমেন্ট ও রিপ্লাই সেকশন */}
+            <section
+              style={{
+                marginTop: "1.5rem",
+                background: activeTheme.card,
+                border: `1px solid ${activeTheme.border}`,
+                borderRadius: "16px",
+                padding: "1.5rem",
+              }}
+            >
+              <h2 style={{ margin: "0 0 1rem", fontSize: "1.2rem" }}>
+                💬 মন্তব্য ({comments.length})
+              </h2>
+
+              <form onSubmit={handleAddComment} style={{ display: "grid", gap: "0.65rem", marginBottom: "1.25rem" }}>
+                <textarea
+                  rows={3}
+                  value={commentText}
+                  onChange={(e) => setCommentText(e.target.value)}
+                  placeholder="আপনার মন্তব্য লিখুন..."
+                  style={{
+                    padding: "0.75rem",
+                    borderRadius: "10px",
+                    border: `1px solid ${activeTheme.border}`,
+                    background: activeTheme.inputBg,
+                    color: activeTheme.text,
+                    resize: "vertical",
+                  }}
+                />
+                <button
+                  type="submit"
+                  disabled={commentSubmitting}
+                  style={{
+                    justifySelf: "start",
+                    padding: "0.55rem 1.15rem",
+                    borderRadius: "8px",
+                    border: "none",
+                    background: activeTheme.accent,
+                    color: "#0f172a",
+                    fontWeight: 700,
                     cursor: "pointer",
                   }}
                 >
-                  {isFollowing ? "✓ ফলোয়িং" : "+ ফলো করুন"}
+                  {commentSubmitting ? "পাঠানো হচ্ছে..." : "মন্তব্য করুন"}
                 </button>
+              </form>
+
+              {rootComments.length === 0 ? (
+                <p style={{ color: activeTheme.muted, margin: 0 }}>এখনো কোনো মন্তব্য নেই।</p>
+              ) : (
+                <div style={{ display: "grid", gap: "0.85rem" }}>
+                  {rootComments.map((item) => {
+                    const isOwner = userId === item.user_id;
+                    const replies = repliesByParent[item.id] || [];
+
+                    return (
+                      <div
+                        key={item.id}
+                        style={{
+                          padding: "0.9rem 1rem",
+                          borderRadius: "12px",
+                          background: activeTheme.inputBg,
+                          border: `1px solid ${activeTheme.border}`,
+                        }}
+                      >
+                        <div style={{ fontWeight: 700, fontSize: "0.9rem", color: activeTheme.accent }}>
+                          {item.author_name || "পাঠক"}
+                        </div>
+
+                        {editingId === item.id ? (
+                          <div style={{ marginTop: "0.5rem", display: "grid", gap: "0.5rem" }}>
+                            <textarea
+                              rows={2}
+                              value={editText}
+                              onChange={(e) => setEditText(e.target.value)}
+                              style={{
+                                padding: "0.55rem",
+                                borderRadius: "8px",
+                                border: `1px solid ${activeTheme.border}`,
+                                background: activeTheme.card,
+                                color: activeTheme.text,
+                              }}
+                            />
+                            <div style={{ display: "flex", gap: "0.5rem" }}>
+                              <button
+                                type="button"
+                                onClick={() => handleSaveEdit(item.id)}
+                                style={{
+                                  padding: "0.35rem 0.75rem",
+                                  borderRadius: "6px",
+                                  border: "none",
+                                  background: activeTheme.accent,
+                                  color: "#0f172a",
+                                  fontWeight: 700,
+                                  cursor: "pointer",
+                                }}
+                              >
+                                সেভ
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setEditingId(null)}
+                                style={{
+                                  padding: "0.35rem 0.75rem",
+                                  borderRadius: "6px",
+                                  border: `1px solid ${activeTheme.border}`,
+                                  background: activeTheme.card,
+                                  color: activeTheme.text,
+                                  cursor: "pointer",
+                                }}
+                              >
+                                বাতিল
+                              </button>
+                            </div>
+                          </div>
+                        ) : (
+                          <p style={{ margin: "0.4rem 0 0.6rem", lineHeight: 1.6 }}>{item.content}</p>
+                        )}
+
+                        <div style={{ display: "flex", gap: "0.85rem", fontSize: "0.82rem" }}>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setReplyToId(replyToId === item.id ? null : item.id);
+                              setReplyText("");
+                            }}
+                            style={{
+                              background: "none",
+                              border: "none",
+                              padding: 0,
+                              color: activeTheme.accent,
+                              cursor: "pointer",
+                            }}
+                          >
+                            ↩ রিপ্লাই
+                          </button>
+                          {isOwner && (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingId(item.id);
+                                  setEditText(item.content);
+                                }}
+                                style={{
+                                  background: "none",
+                                  border: "none",
+                                  padding: 0,
+                                  color: activeTheme.muted,
+                                  cursor: "pointer",
+                                }}
+                              >
+                                ✏️ এডিট
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteComment(item.id)}
+                                style={{
+                                  background: "none",
+                                  border: "none",
+                                  padding: 0,
+                                  color: "#ef4444",
+                                  cursor: "pointer",
+                                }}
+                              >
+                                🗑️ ডিলিট
+                              </button>
+                            </>
+                          )}
+                        </div>
+
+                        {replyToId === item.id && (
+                          <div style={{ marginTop: "0.65rem", display: "grid", gap: "0.45rem" }}>
+                            <input
+                              type="text"
+                              value={replyText}
+                              onChange={(e) => setReplyText(e.target.value)}
+                              placeholder="রিপ্লাই লিখুন..."
+                              style={{
+                                padding: "0.5rem 0.7rem",
+                                borderRadius: "8px",
+                                border: `1px solid ${activeTheme.border}`,
+                                background: activeTheme.card,
+                                color: activeTheme.text,
+                              }}
+                            />
+                            <button
+                              type="button"
+                              onClick={() => handleAddReply(item.id)}
+                              disabled={commentSubmitting}
+                              style={{
+                                justifySelf: "start",
+                                padding: "0.35rem 0.85rem",
+                                borderRadius: "6px",
+                                border: "none",
+                                background: activeTheme.accent,
+                                color: "#0f172a",
+                                fontWeight: 700,
+                                cursor: "pointer",
+                              }}
+                            >
+                              রিপ্লাই দিন
+                            </button>
+                          </div>
+                        )}
+
+                        {replies.length > 0 && (
+                          <div
+                            style={{
+                              marginTop: "0.75rem",
+                              paddingLeft: "0.9rem",
+                              borderLeft: `2px solid ${activeTheme.border}`,
+                              display: "grid",
+                              gap: "0.55rem",
+                            }}
+                          >
+                            {replies.map((rep) => {
+                              const isReplyOwner = userId === rep.user_id;
+                              return (
+                                <div key={rep.id}>
+                                  <div style={{ fontWeight: 600, fontSize: "0.84rem", color: activeTheme.accent }}>
+                                    {rep.author_name || "পাঠক"}
+                                  </div>
+                                  <div style={{ fontSize: "0.92rem", margin: "0.2rem 0" }}>{rep.content}</div>
+                                  {isReplyOwner && (
+                                    <div style={{ display: "flex", gap: "0.7rem", fontSize: "0.78rem" }}>
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setEditingId(rep.id);
+                                          setEditText(rep.content);
+                                        }}
+                                        style={{
+                                          background: "none",
+                                          border: "none",
+                                          padding: 0,
+                                          color: activeTheme.muted,
+                                          cursor: "pointer",
+                                        }}
+                                      >
+                                        ✏️ এডিট
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => handleDeleteComment(rep.id)}
+                                        style={{
+                                          background: "none",
+                                          border: "none",
+                                          padding: 0,
+                                          color: "#ef4444",
+                                          cursor: "pointer",
+                                        }}
+                                      >
+                                        🗑️ ডিলিট
+                                      </button>
+                                    </div>
+                                  )}
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
               )}
-            </div>
-
-            {/* থিম, ফন্ট সাইজ ও অডিও কন্ট্রোল */}
-            <div
-              style={{
-                display: "flex",
-                flexWrap: "wrap",
-                gap: "0.65rem",
-                alignItems: "center",
-                padding: "0.85rem 1rem",
-                borderRadius: "12px",
-                background: activeTheme.inputBg,
-                border: `1px solid ${activeTheme.border}`,
-                marginBottom: "1.5rem",
-              }}
-            >
-              <button
-                type="button"
-                onClick={() =>
-                  setTheme((t) => (t === "dark" ? "light" : t === "light" ? "sepia" : "dark"))
-                }
-                style={{
-                  padding: "0.4rem 0.8rem",
-                  borderRadius: "8px",
-                  border: `1px solid ${activeTheme.border}`,
-                  background: activeTheme.card,
-                  color: activeTheme.text,
-                  cursor: "pointer",
-                  fontSize: "0.85rem",
-                }}
-              >
-                🎨 {activeTheme.name}
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setFontSize((s) => Math.max(14, s - 2))}
-                style={{
-                  padding: "0.4rem 0.7rem",
-                  borderRadius: "8px",
-                  border: `1px solid ${activeTheme.border}`,
-                  background: activeTheme.card,
-                  color: activeTheme.text,
-                  cursor: "pointer",
-                  fontSize: "0.85rem",
-                }}
-              >
-                A-
-              </button>
-              <button
-                type="button"
-                onClick={() => setFontSize((s) => Math.min(28, s + 2))}
-                style={{
-                  padding: "0.4rem 0.7rem",
-                  borderRadius: "8px",
-                  border: `1px solid ${activeTheme.border}`,
-                  background: activeTheme.card,
-                  color: activeTheme.text,
-                  cursor: "pointer",
-                  fontSize: "0.85rem",
-                }}
-              >
-                A+
-              </button>
-
-              <select
-                value={selectedVoice}
-                onChange={(e) => setSelectedVoice(e.target.value)}
-                style={{
-                  padding: "0.4rem 0.65rem",
-                  borderRadius: "8px",
-                  border: `1px solid ${activeTheme.border}`,
-                  background: activeTheme.card,
-                  color: activeTheme.text,
-                  fontSize: "0.85rem",
-                }}
-              >
-                {VOICE_OPTIONS.map((v) => (
-                  <option key={v.id} value={v.id}>
-                    {v.label}
-                  </option>
-                ))}
-              </select>
-
-              <button
-                type="button"
-                onClick={handleToggleSpeech}
-                disabled={audioLoading}
-                style={{
-                  padding: "0.4rem 0.9rem",
-                  borderRadius: "8px",
-                  border: "none",
-                  background: activeTheme.accent,
-                  color: "#0f172a",
-                  fontWeight: 700,
-                  cursor: "pointer",
-                  fontSize: "0.85rem",
-                }}
-              >
-                {audioLoading ? "লোড হচ্ছে..." : isSpeaking ? "⏹ থামান" : "🔊 শুনুন"}
-              </button>
-            </div>
-
-            {/* গল্পের মূল লেখা */}
-            <div
-              style={{
-                fontSize: `${fontSize}px`,
-                lineHeight: 1.85,
-                whiteSpace: "pre-wrap",
-              }}
-            >
-              {book.content}
-            </div>
-          </article>
+            </section>
+          </>
         )}
       </div>
     </main>
