@@ -649,7 +649,12 @@ export default function BookDetailPage() {
                         }}
                       >
                         <div style={{ fontWeight: 700, fontSize: "0.9rem", color: activeTheme.accent }}>
-                          {item.author_name || "পাঠক"}
+                          <Link
+                            href={`/author/${item.user_id}`}
+                            style={{ color: activeTheme.accent, textDecoration: "none" }}
+                          >
+                            {item.author_name || "পাঠক"}
+                          </Link>
                         </div>
 
                         {editingId === item.id ? (
@@ -804,7 +809,12 @@ export default function BookDetailPage() {
                               return (
                                 <div key={rep.id}>
                                   <div style={{ fontWeight: 600, fontSize: "0.84rem", color: activeTheme.accent }}>
-                                    {rep.author_name || "পাঠক"}
+                                    <Link
+                                      href={`/author/${rep.user_id}`}
+                                      style={{ color: activeTheme.accent, textDecoration: "none" }}
+                                    >
+                                      {rep.author_name || "পাঠক"}
+                                    </Link>
                                   </div>
                                   <div style={{ fontSize: "0.92rem", margin: "0.2rem 0" }}>{rep.content}</div>
                                   {isReplyOwner && (
