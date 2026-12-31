@@ -28,9 +28,8 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: "No speakable text" }, { status: 400 });
   }
 
-  // ১. যদি Vercel-এ ELEVENLABS_API_KEY সেট করা থাকে, তবে বাংলা ভাষা (bn) নির্দিষ্ট করে ভয়েস তৈরি হবে
+  // ১. যদি Vercel-এ ELEVENLABS_API_KEY সেট করা থাকে, তবে eleven_multilingual_v2 দিয়ে ভয়েস তৈরি হবে
   const elevenApiKey = process.env.ELEVENLABS_API_KEY;
-  // Vercel-এ ELEVENLABS_VOICE_ID দিয়ে যেকোনো খাঁটি বাংলা/দক্ষিণ এশীয় ভয়েস বসানো যাবে
   const elevenVoiceId = process.env.ELEVENLABS_VOICE_ID || "21m00Tcm4TlvDq8ikWAM";
 
   if (elevenApiKey) {
@@ -46,12 +45,11 @@ export async function GET(req: NextRequest) {
           },
           body: JSON.stringify({
             text: cleanedText.slice(0, 400),
-            model_id: "eleven_turbo_v2_5",
-            language_code: "bn",
+            model_id: "eleven_multilingual_v2",
             voice_settings: {
-              stability: 0.55,
+              stability: 0.5,
               similarity_boost: 0.75,
-              style: 0.25,
+              style: 0.3,
               use_speaker_boost: true,
             },
           }),
@@ -65,6 +63,7 @@ export async function GET(req: NextRequest) {
           headers: {
             "Content-Type": "audio/mpeg",
             "Cache-Control": "public, max-age=86400",
+            "X-TTS-Provider": "elevenlabs",
           },
         });
       }
@@ -94,6 +93,7 @@ export async function GET(req: NextRequest) {
       headers: {
         "Content-Type": "audio/mpeg",
         "Cache-Control": "public, max-age=86400",
+        "X-TTS-Provider": "google-fallback",
       },
     });
   } catch {
