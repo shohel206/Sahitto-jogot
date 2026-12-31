@@ -1,7 +1,7 @@
 
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
@@ -98,6 +98,8 @@ export default function BookDetailPage() {
   const [confirmDeleteBook, setConfirmDeleteBook] = useState(false);
   const [confirmDeleteCommentId, setConfirmDeleteCommentId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const stopAudioRef = useRef(false);
 
   const activeTheme = THEMES[theme];
 
@@ -114,6 +116,11 @@ export default function BookDetailPage() {
 
   useEffect(() => {
     return () => {
+      stopAudioRef.current = true;
+      if (audioRef.current) {
+        audioRef.current.pause();
+        audioRef.current = null;
+      }
       if (typeof window !== "undefined" && "speechSynthesis" in window) {
         window.speechSynthesis.cancel();
       }
@@ -299,65 +306,73 @@ export default function BookDetailPage() {
 
   function handleToggleSpeech() {
     if (!book?.content) return;
-    if (typeof window === "undefined" || !("speechSynthesis" in window)) {
-      setError("আপনার ব্রাউজার ভয়েস রিডিং সাপোর্ট করে না।");
-      return;
-    }
 
-    const synth = window.speechSynthesis;
+    // আগে থেকে অডিও চললে থামিয়ে দাও
     if (isSpeaking) {
-      synth.cancel();
+      stopAudioRef.current = true;
+      if (audioRef.current) {
+        audioRef.current.pause();
+        audioRef.current = null;
+      }
+      if (typeof window !== "undefined" && "speechSynthesis" in window) {
+        window.speechSynthesis.cancel();
+      }
       setIsSpeaking(false);
       return;
     }
 
     setError(null);
-    synth.cancel();
-
-    const voices = synth.getVoices();
-    const bnVoice =
-      voices.find((v) => v.lang.toLowerCase().includes("bn-bd")) ||
-      voices.find((v) => v.lang.toLowerCase().includes("bn-in")) ||
-      voices.find((v) => v.lang.toLowerCase().startsWith("bn"));
+    stopAudioRef.current = false;
+    setIsSpeaking(true);
 
     const fullText = `${book.title}। ${book.content}`;
-    // অনেক বড় লেখা একসাথে দিলে ব্রাউজার আটকে যায়, তাই ছোট অংশে ভাগ করা
-    const chunks = fullText.match(/[^।.!?\n]{1,180}[।.!?\n]?/g) || [fullText];
+    // লেখাটি ছোট ছোট অংশে ভাগ করা যাতে প্রতিটি অংশ সাথে সাথে প্লে হয়
+    const chunks = (fullText.match(/[^।.!?\n]{1,160}[।.!?\n]?/g) || [fullText])
+      .map((c) => c.trim())
+      .filter(Boolean);
 
-    setIsSpeaking(true);
     let idx = 0;
 
-    const speakNext = () => {
-      if (idx >= chunks.length) {
+    const playNext = () => {
+      if (stopAudioRef.current || idx >= chunks.length) {
         setIsSpeaking(false);
+        audioRef.current = null;
         return;
       }
-      const chunk = chunks[idx++].trim();
-      if (!chunk) {
-        speakNext();
-        return;
-      }
-      const utter = new SpeechSynthesisUtterance(chunk);
-      utter.lang = bnVoice?.lang || "bn-BD";
-      if (bnVoice) utter.voice = bnVoice;
-      utter.rate = 0.95;
-      utter.onend = () => speakNext();
-      utter.onerror = () => {
-        setIsSpeaking(false);
-        setError("ভয়েস রিডিং চালু করা যায়নি। আপনার ডিভাইসে বাংলা ভয়েস/TTS চালু আছে কি না দেখুন।");
+
+      const chunk = chunks[idx++];
+      const audio = new Audio(`/api/tts?text=${encodeURIComponent(chunk)}`);
+      audioRef.current = audio;
+
+      audio.onended = () => {
+        playNext();
       };
-      synth.speak(utter);
+
+      audio.onerror = () => {
+        // সার্ভার অডিও ব্যর্থ হলে ব্রাউজারের TTS ফলব্যাক
+        if (typeof window !== "undefined" && "speechSynthesis" in window && !stopAudioRef.current) {
+          const utter = new SpeechSynthesisUtterance(chunk);
+          utter.lang = "bn-BD";
+          utter.onend = () => playNext();
+          utter.onerror = () => {
+            setIsSpeaking(false);
+            setError("অডিও চালু করা যায়নি। অনুগ্রহ করে পরে আবার চেষ্টা করুন।");
+          };
+          window.speechSynthesis.speak(utter);
+        } else {
+          setIsSpeaking(false);
+          setError("অডিও চালু করা যায়নি। অনুগ্রহ করে পরে আবার চেষ্টা করুন।");
+        }
+      };
+
+      audio.play().catch(() => {
+        if (stopAudioRef.current) return;
+        setIsSpeaking(false);
+        setError("অডিও প্লে করতে আবার «🔊 শুনুন» বাটনে চাপুন।");
+      });
     };
 
-    speakNext();
-  }
-    window.speechSynthesis.cancel();
-    const utter = new SpeechSynthesisUtterance(`${book.title}. ${book.content}`);
-    utter.lang = "bn-BD";
-    utter.onend = () => setIsSpeaking(false);
-    utter.onerror = () => setIsSpeaking(false);
-    setIsSpeaking(true);
-    window.speechSynthesis.speak(utter);
+    playNext();
   }
 
   function handleDownloadTxt() {
