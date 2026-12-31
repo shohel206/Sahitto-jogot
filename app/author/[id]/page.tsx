@@ -45,6 +45,7 @@ export default function AuthorProfilePage() {
         }
 
         let resolvedName: string | null = null;
+        let resolvedAvatar: string | null = null;
 
         const { data: profileData } = await supabase
           .from("profiles")
@@ -54,7 +55,7 @@ export default function AuthorProfilePage() {
 
         if (profileData) {
           if (profileData.avatar_url) {
-            setAuthorAvatarUrl(String(profileData.avatar_url));
+            resolvedAvatar = String(profileData.avatar_url);
           }
           const pName = profileData.full_name || profileData.display_name;
           if (pName && String(pName).trim() && String(pName).trim() !== "পাঠক/লেখক") {
@@ -70,14 +71,13 @@ export default function AuthorProfilePage() {
 
         const list = (booksData as AuthorBook[]) ?? [];
         setBooks(list);
-        let resolvedNameFromSources: string | null = null;
-        if (list.length > 0 && list[0].author_name && !profileData?.full_name && !profileData?.display_name) {
-          resolvedNameFromSources = list[0].author_name;
-          setAuthorName(list[0].author_name);
+
+        if (!resolvedName && list.length > 0 && list[0].author_name) {
+          resolvedName = String(list[0].author_name).trim();
         }
 
         // profiles ও books-এ নাম না পেলে comments টেবিল থেকে author_name আনা
-        if (!profileData?.full_name && !profileData?.display_name && !resolvedNameFromSources) {
+        if (!resolvedName) {
           const { data: commentData } = await supabase
             .from("comments")
             .select("author_name")
@@ -88,12 +88,32 @@ export default function AuthorProfilePage() {
             .maybeSingle();
 
           if (commentData?.author_name && String(commentData.author_name).trim() !== "পাঠক") {
-            setAuthorName(String(commentData.author_name).trim());
+            resolvedName = String(commentData.author_name).trim();
+          }
+        }
+
+        if (resolvedName) {
+          setAuthorName(resolvedName);
+        }
+
+        if (resolvedAvatar) {
+          setAuthorAvatarUrl(resolvedAvatar);
+        } else if (!me || me.id !== authorId) {
+          const { data: storageList } = await supabase.storage
+            .from("avatars")
+            .list(authorId, { limit: 1, sortBy: { column: "created_at", order: "desc" } });
+
+          if (storageList && storageList.length > 0 && storageList[0].name) {
+            const { data: pubUrl } = supabase.storage
+              .from("avatars")
+              .getPublicUrl(`${authorId}/${storageList[0].name}`);
+            if (pubUrl?.publicUrl) {
+              setAuthorAvatarUrl(pubUrl.publicUrl);
+            }
           }
         }
 
         // ফলোয়ার সংখ্যা লোড করা
-
         const { count: fCount } = await supabase
           .from("follows")
           .select("id", { count: "exact", head: true })
