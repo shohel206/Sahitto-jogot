@@ -105,6 +105,12 @@ export default function BookDetailPage() {
   const [prevEpisode, setPrevEpisode] = useState<EpisodeLink | null>(null);
   const [nextEpisode, setNextEpisode] = useState<EpisodeLink | null>(null);
 
+  // লাইক / রিঅ্যাক্ট ও শেয়ার
+  const [likesCount, setLikesCount] = useState<number>(0);
+  const [hasLiked, setHasLiked] = useState<boolean>(false);
+  const [likeLoading, setLikeLoading] = useState<boolean>(false);
+  const [shareMsg, setShareMsg] = useState<string | null>(null);
+
   // থিম ও ফন্ট সাইজ
   const [theme, setTheme] = useState<ThemeKey>("dark");
   const [fontSize, setFontSize] = useState<number>(18);
@@ -174,6 +180,12 @@ export default function BookDetailPage() {
 
         const loadedBook = data as Book;
         setBook(loadedBook);
+        setLikesCount(Number(loadedBook.likes_count || 0));
+
+        if (typeof window !== "undefined") {
+          const likedLocal = localStorage.getItem(`liked_book_${loadedBook.id}`) === "true";
+          setHasLiked(likedLocal);
+        }
 
         // একই সিরিজের আগের ও পরের পর্ব খুঁজে বের করা
         if (loadedBook.series_name && loadedBook.series_name.trim()) {
@@ -244,6 +256,51 @@ export default function BookDetailPage() {
       }
     };
   }, [bookId]);
+
+  async function handleToggleLike() {
+    if (!book || likeLoading) return;
+    setLikeLoading(true);
+
+    const nextLiked = !hasLiked;
+    const nextCount = Math.max(0, likesCount + (nextLiked ? 1 : -1));
+
+    setHasLiked(nextLiked);
+    setLikesCount(nextCount);
+
+    try {
+      if (typeof window !== "undefined") {
+        localStorage.setItem(`liked_book_${book.id}`, String(nextLiked));
+      }
+      await supabase
+        .from("books")
+        .update({ likes_count: nextCount })
+        .eq("id", book.id);
+    } finally {
+      setLikeLoading(false);
+    }
+  }
+
+  async function handleShareBook() {
+    if (!book || typeof window === "undefined") return;
+    const shareUrl = window.location.href;
+    const shareText = `“${book.title}” — লেখক: ${book.author_name || "অজানা লেখক"}\nসাহিত্য জগৎ-এ পড়ুন:`;
+
+    try {
+      if (navigator.share) {
+        await navigator.share({
+          title: book.title,
+          text: shareText,
+          url: shareUrl,
+        });
+      } else {
+        await navigator.clipboard.writeText(`${shareText} ${shareUrl}`);
+        setShareMsg("লিংক কপি হয়েছে!");
+        setTimeout(() => setShareMsg(null), 2000);
+      }
+    } catch {
+      // ইউজার শেয়ার ক্যানসেল করলে কিছু করার নেই
+    }
+  }
 
   async function handleToggleFollow() {
     if (!userId) {
@@ -684,6 +741,43 @@ export default function BookDetailPage() {
                     : isBookmarked
                     ? "✓ সংরক্ষিত"
                     : "🔖 সংরক্ষণ করুন"}
+                </button>
+
+                {/* রিঅ্যাক্ট / লাইক বাটন */}
+                <button
+                  type="button"
+                  onClick={handleToggleLike}
+                  disabled={likeLoading}
+                  style={{
+                    padding: "0.4rem 0.85rem",
+                    borderRadius: "8px",
+                    border: `1px solid ${hasLiked ? "#ef4444" : activeTheme.border}`,
+                    background: hasLiked ? "rgba(239, 68, 68, 0.15)" : activeTheme.card,
+                    color: hasLiked ? "#f87171" : activeTheme.text,
+                    fontWeight: 700,
+                    cursor: "pointer",
+                    fontSize: "0.85rem",
+                  }}
+                >
+                  {hasLiked ? "❤️" : "🤍"} {likesCount}
+                </button>
+
+                {/* গল্প শেয়ার বাটন */}
+                <button
+                  type="button"
+                  onClick={handleShareBook}
+                  style={{
+                    padding: "0.4rem 0.85rem",
+                    borderRadius: "8px",
+                    border: `1px solid ${activeTheme.accent}`,
+                    background: "rgba(56, 189, 248, 0.12)",
+                    color: activeTheme.accent,
+                    fontWeight: 700,
+                    cursor: "pointer",
+                    fontSize: "0.85rem",
+                  }}
+                >
+                  {shareMsg || "📤 শেয়ার"}
                 </button>
               </div>
 
