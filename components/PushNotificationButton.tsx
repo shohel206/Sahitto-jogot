@@ -1,7 +1,7 @@
 
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
 
 function urlBase64ToUint8Array(base64String: string) {
@@ -19,6 +19,42 @@ export default function PushNotificationButton() {
   const [status, setStatus] = useState<"idle" | "enabled" | "error">("idle");
   const [loading, setLoading] = useState(false);
 
+  useEffect(() => {
+    let isMounted = true;
+
+    async function checkExistingSubscription() {
+      try {
+        if (
+          typeof window === "undefined" ||
+          !("serviceWorker" in navigator) ||
+          !("PushManager" in window) ||
+          !("Notification" in window)
+        ) {
+          return;
+        }
+
+        if (Notification.permission !== "granted") {
+          return;
+        }
+
+        const reg = await navigator.serviceWorker.getRegistration("/sw.js");
+        if (!reg) return;
+
+        const sub = await reg.pushManager.getSubscription();
+        if (sub && isMounted) {
+          setStatus("enabled");
+        }
+      } catch {
+        // নীরবে ইগনোর করুন
+      }
+    }
+
+    checkExistingSubscription();
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
   async function enablePush() {
     setLoading(true);
     try {
@@ -34,16 +70,21 @@ export default function PushNotificationButton() {
       }
 
       const reg = await navigator.serviceWorker.register("/sw.js");
+      await navigator.serviceWorker.ready;
+
       const publicKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
       if (!publicKey) {
         setStatus("error");
         return;
       }
 
-      const sub = await reg.pushManager.subscribe({
-        userVisibleOnly: true,
-        applicationServerKey: urlBase64ToUint8Array(publicKey),
-      });
+      let sub = await reg.pushManager.getSubscription();
+      if (!sub) {
+        sub = await reg.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: urlBase64ToUint8Array(publicKey),
+        });
+      }
 
       const { data: userData } = await supabase.auth.getUser();
       const user = userData.user;
