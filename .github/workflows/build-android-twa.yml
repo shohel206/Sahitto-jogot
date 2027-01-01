@@ -122,7 +122,7 @@ jobs:
             "enableSiteSettingsShortcut": true,
             "isChromeOSOnly": false,
             "isMetaQuest": false,
-            "minSdkVersion": 21
+            "minSdkVersion": 24
           }
           EOF
           bubblewrap update --manifest=./twa-manifest.json --skipPwaValidation --appVersionName="1.0.0" --skipVersionUpgrade
@@ -137,18 +137,12 @@ jobs:
           export ANDROID_SDK_ROOT="$SDK_PATH"
           export JAVA_HOME="${JAVA_HOME_17_X64:-${JAVA_HOME:-/usr/lib/jvm/temurin-17-jdk-amd64}}"
           cd android-twa
-          if [ ! -f "./android.keystore" ]; then
-            keytool -genkeypair -v -keystore ./android.keystore -alias android -keyalg RSA -keysize 2048 -validity 10000 -storepass "${KEYSTORE_PASS}" -keypass "${KEYSTORE_PASS}" -dname "CN=Sahitto Jogot, OU=App, O=Sahitto Jogot, L=Dhaka, ST=Dhaka, C=BD"
-          fi
           echo "sdk.dir=${SDK_PATH}" > local.properties
           chmod +x ./gradlew
-          ./gradlew assembleRelease
+          ./gradlew assembleDebug
           mkdir -p ../dist-apk
-          RAW_APK=$(find app/build/outputs/apk/release -name "*.apk" | head -n 1)
-          BUILD_TOOLS="$SDK_PATH/build-tools/34.0.0"
-          "$BUILD_TOOLS/zipalign" -f -v -p 4 "$RAW_APK" ../dist-apk/app-aligned.apk
-          "$BUILD_TOOLS/apksigner" sign --ks ./android.keystore --ks-key-alias android --ks-pass pass:"${KEYSTORE_PASS}" --key-pass pass:"${KEYSTORE_PASS}" --v1-signing-enabled true --v2-signing-enabled true --out ../dist-apk/Sahitto-Jogot.apk ../dist-apk/app-aligned.apk
-          rm -f ../dist-apk/app-aligned.apk
+          DEBUG_APK=$(find app/build/outputs/apk/debug -name "*.apk" | head -n 1)
+          cp "$DEBUG_APK" ../dist-apk/Sahitto-Jogot.apk
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
