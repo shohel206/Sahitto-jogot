@@ -122,10 +122,10 @@ jobs:
             "enableSiteSettingsShortcut": true,
             "isChromeOSOnly": false,
             "isMetaQuest": false,
-            "minSdkVersion": 21
+            "minSdkVersion": 24
           }
           EOF
-          bubblewrap update --manifest=./twa-manifest.json --skipPwaValidation
+          bubblewrap update --manifest=./twa-manifest.json --skipPwaValidation --appVersionName="1.0.0" --skipVersionUpgrade
 
       - name: Build Android APK
         env:
