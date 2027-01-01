@@ -34,6 +34,7 @@ export default function DirectChatPage() {
   const partnerId = String(params?.id || "");
 
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
+  const [myName, setMyName] = useState<string>("সাহিত্য জগৎ");
   const [partnerName, setPartnerName] = useState<string>("লেখক");
   const [partnerAvatar, setPartnerAvatar] = useState<string | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -63,6 +64,78 @@ export default function DirectChatPage() {
   } | null>(null);
   const iceQueueRef = useRef<RTCIceCandidateInit[]>([]);
 
+  // রিংটোন (Web Audio API)
+  const ringIntervalRef = useRef<number | null>(null);
+  const ringCtxRef = useRef<AudioContext | null>(null);
+
+  function stopRingtone() {
+    if (ringIntervalRef.current !== null) {
+      window.clearInterval(ringIntervalRef.current);
+      ringIntervalRef.current = null;
+    }
+    if (ringCtxRef.current) {
+      ringCtxRef.current.close().catch(() => {});
+      ringCtxRef.current = null;
+    }
+  }
+
+  function playRingTone(pattern: "incoming" | "calling") {
+    stopRingtone();
+    if (typeof window === "undefined") return;
+
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!AudioCtx) return;
+
+    const ctx = new AudioCtx();
+    ringCtxRef.current = ctx;
+
+    const triggerChime = () => {
+      if (ctx.state === "suspended") {
+        ctx.resume().catch(() => {});
+      }
+      const now = ctx.currentTime;
+      const freqs = pattern === "incoming" ? [587.33, 783.99] : [440, 554.37];
+
+      freqs.forEach((freq, idx) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(freq, now + idx * 0.16);
+
+        gain.gain.setValueAtTime(0.001, now + idx * 0.16);
+        gain.gain.exponentialRampToValueAtTime(0.09, now + idx * 0.16 + 0.04);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + idx * 0.16 + 0.35);
+
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now + idx * 0.16);
+        osc.stop(now + idx * 0.16 + 0.38);
+      });
+    };
+
+    triggerChime();
+    ringIntervalRef.current = window.setInterval(
+      triggerChime,
+      pattern === "incoming" ? 1400 : 2400
+    );
+  }
+
+  useEffect(() => {
+    if (callStatus === "incoming") {
+      playRingTone("incoming");
+    } else if (callStatus === "calling") {
+      playRingTone("calling");
+    } else {
+      stopRingtone();
+    }
+
+    return () => {
+      stopRingtone();
+    };
+  }, [callStatus]);
+
   function attachRemoteStream(stream: MediaStream) {
     remoteStreamRef.current = stream;
     if (remoteVideoRef.current) {
@@ -76,6 +149,8 @@ export default function DirectChatPage() {
   }
 
   function cleanupCall(notifyRemote = false) {
+    stopRingtone();
+
     if (notifyRemote && currentUserId && partnerId && callChannelRef.current) {
       callChannelRef.current.send({
         type: "broadcast",
@@ -170,8 +245,9 @@ export default function DirectChatPage() {
       }
     };
 
-    pc.onconnectionstatechange = () => {
+    pcRef.current.onconnectionstatechange = () => {
       if (pc.connectionState === "connected") {
+        stopRingtone();
         setCallStatus("connected");
       } else if (pc.connectionState === "disconnected" || pc.connectionState === "failed") {
         cleanupCall(false);
@@ -236,7 +312,7 @@ export default function DirectChatPage() {
         body: JSON.stringify({
           receiverId: partnerId,
           title: mode === "video" ? "📹 ইনকামিং ভিডিও কল" : "📞 ইনকামিং ভয়েস কল",
-          body: `${partnerName || "সাহিত্য জগৎ"} আপনাকে কল দিচ্ছেন...`,
+          body: `${myName} আপনাকে কল দিচ্ছেন...`,
           url: `/messages/${currentUserId}`,
         }),
       }).catch(() => {});
@@ -255,6 +331,7 @@ export default function DirectChatPage() {
       return;
     }
 
+    stopRingtone();
     setError(null);
     const { offer, mode } = pendingOfferRef.current;
 
@@ -356,6 +433,13 @@ export default function DirectChatPage() {
         }
 
         setCurrentUserId(me.id);
+        const metaName =
+          me.user_metadata?.full_name ||
+          me.user_metadata?.name ||
+          me.user_metadata?.username;
+        if (metaName) {
+          setMyName(String(metaName));
+        }
 
         // চ্যাট পার্টনারের নাম ও ছবি লোড
         let foundName = false;
@@ -478,6 +562,7 @@ export default function DirectChatPage() {
                 await pcRef.current.addIceCandidate(new RTCIceCandidate(cand));
               }
               iceQueueRef.current = [];
+              stopRingtone();
               setCallStatus("connected");
             } else if (payload.type === "ice" && payload.candidate) {
               if (pcRef.current && pcRef.current.remoteDescription) {
