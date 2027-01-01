@@ -36,35 +36,68 @@ run: npm install -g @bubblewrap/cli
 ​- name: Initialize TWA project
 run: |
 set -e
-APP_NAME="{{ inputs.app_name }}"
-PKG_ID="{{ inputs.package_name }}"
-MANIFEST="${{ inputs.manifest_url }}"
-​mkdir -p android-twa
+export ANDROID_HOME="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
+mkdir -p android-twa
 cd android-twa
 ​cat <<EOF > twa-manifest.json
 {
-"packageId": "{PKG_ID}",
+"packageId": "{{ inputs.package_name }}",
 "host": "sahitto-jogot.vercel.app",
-"name": "{APP_NAME}",
+"name": "{{ inputs.app_name }}",
 "launcherName": "সাহিত্য জগৎ",
 "display": "standalone",
 "orientation": "default",
 "themeColor": "#0F172A",
 "themeColorDark": "#0F172A",
+"navigationColor": "#0F172A",
+"navigationColorDark": "#0F172A",
+"navigationDividerColor": "#0F172A",
+"navigationDividerColorDark": "#0F172A",
 "backgroundColor": "#0F172A",
 "enableNotifications": true,
 "startUrl": "/",
 "iconUrl": "https://sahitto-jogot.vercel.app/icon",
 "maskableIconUrl": "https://sahitto-jogot.vercel.app/icon",
-"webManifestUrl": "${MANIFEST}",
+"splashScreenFadeOutDuration": 300,
+"signingKey": {
+"path": "./android.keystore",
+"alias": "android"
+},
+"appVersionName": "1.0.0",
+"appVersionCode": 1,
+"shortcuts": [],
+"generatorApp": "bubblewrap-cli",
+"webManifestUrl": "${{ inputs.manifest_url }}",
 "fallbackType": "customtabs",
-"minSdkVersion": 21
+"features": {},
+"alphaDependencies": {
+"enabled": false
+},
+"enableSiteSettingsShortcut": true,
+"isChromeOSOnly": false,
+"isMetaQuest": false,
+"fullScopeUrl": "https://sahitto-jogot.vercel.app/",
+"minSdkVersion": 21,
+"orientationPreferences": {
+"rotation locked": false,
+"landscape": "landscape",
+"portrait": "portrait"
+},
+"fingerprints": [],
+"additionalTrustedOrigins": [],
+"retainedBundles": [],
+"protocolHandlers": [],
+"fileHandlers": [],
+"launchHandlerClientMode": "",
+"displayOverride": [],
+"appVersion": "1.0.0"
 }
 EOF
 ​yes | bubblewrap update --manifest=./twa-manifest.json
 ​- name: Build Android APK
 run: |
 set -e
+export ANDROID_HOME="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
 cd android-twa
 bubblewrap build --skipSigning
 ​- name: Upload APK Artifact
