@@ -49,9 +49,16 @@ jobs:
       - name: Prepare Android SDK
         run: |
           set -e
-          export ANDROID_HOME="/usr/local/lib/android/sdk"
-          export ANDROID_SDK_ROOT="$ANDROID_HOME"
-          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"
+          SDK_PATH="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
+          if [ ! -d "$SDK_PATH" ] && [ -d "/usr/lib/android-sdk" ]; then
+            SDK_PATH="/usr/lib/android-sdk"
+          fi
+          export ANDROID_HOME="$SDK_PATH"
+          export ANDROID_SDK_ROOT="$SDK_PATH"
+          export PATH="$SDK_PATH/cmdline-tools/latest/bin:$SDK_PATH/platform-tools:$PATH"
+          echo "SDK_PATH=$SDK_PATH" >> "$GITHUB_ENV"
+          echo "ANDROID_HOME=$SDK_PATH" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_PATH" >> "$GITHUB_ENV"
           yes | sdkmanager --licenses >/dev/null 2>&1 || true
 
       - name: Install Bubblewrap CLI
@@ -60,12 +67,14 @@ jobs:
       - name: Configure Bubblewrap SDK & JDK
         run: |
           set -e
+          rm -rf "$HOME/.bubblewrap"
           mkdir -p "$HOME/.bubblewrap"
+          SDK_PATH="${SDK_PATH:-/usr/local/lib/android/sdk}"
           JAVA_17_HOME="${JAVA_HOME_17_X64:-${JAVA_HOME:-/usr/lib/jvm/temurin-17-jdk-amd64}}"
           cat <<EOF > "$HOME/.bubblewrap/config.json"
           {
             "jdkPath": "${JAVA_17_HOME}",
-            "androidSdkPath": "/usr/local/lib/android/sdk"
+            "androidSdkPath": "${SDK_PATH}"
           }
           EOF
 
@@ -76,8 +85,9 @@ jobs:
           MANIFEST_URL: ${{ inputs.manifest_url }}
         run: |
           set -e
-          export ANDROID_HOME="/usr/local/lib/android/sdk"
-          export ANDROID_SDK_ROOT="$ANDROID_HOME"
+          SDK_PATH="${SDK_PATH:-/usr/local/lib/android/sdk}"
+          export ANDROID_HOME="$SDK_PATH"
+          export ANDROID_SDK_ROOT="$SDK_PATH"
           mkdir -p android-twa
           cd android-twa
           cat <<EOF > twa-manifest.json
@@ -127,8 +137,9 @@ jobs:
           KEYSTORE_PASS: "sahitto123"
         run: |
           set -e
-          export ANDROID_HOME="/usr/local/lib/android/sdk"
-          export ANDROID_SDK_ROOT="$ANDROID_HOME"
+          SDK_PATH="${SDK_PATH:-/usr/local/lib/android/sdk}"
+          export ANDROID_HOME="$SDK_PATH"
+          export ANDROID_SDK_ROOT="$SDK_PATH"
           export JAVA_HOME="${JAVA_HOME_17_X64:-${JAVA_HOME:-/usr/lib/jvm/temurin-17-jdk-amd64}}"
           cd android-twa
           if [ ! -f "./android.keystore" ]; then
