@@ -372,6 +372,36 @@ export default function DirectChatPage() {
       stream.getTracks().forEach((track) => pc.addTrack(track, stream));
 
       await pc.setRemoteDescription(new RTCSessionDescription(offer));
+
+      for (const cand of iceQueueRef.current) {
+        await pc.addIceCandidate(new RTCIceCandidate(cand));
+      }
+      iceQueueRef.current = [];
+
+      const answer = await pc.createAnswer();
+      await pc.setLocalDescription(answer);
+
+      await callChannelRef.current.send({
+        type: "broadcast",
+        event: "call-signal",
+        payload: {
+          type: "answer",
+          from: currentUserId,
+          to: partnerId,
+          answer,
+        },
+      });
+
+      pendingOfferRef.current = null;
+    } catch (err: unknown) {
+      cleanupCall(true);
+      setError(
+        err instanceof Error
+          ? `কল রিসিভ করা যায়নি: ${err.message}`
+          : "মাইক্রোফোন বা ক্যামেরার অনুমতি পাওয়া যায়নি।"
+      );
+    }
+  }
             border: "1px solid #334155",
             borderRadius: "14px",
             padding: "0.9rem 1.15rem",
