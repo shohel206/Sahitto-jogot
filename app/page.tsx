@@ -29,11 +29,13 @@ function getReadingTime(content: string | null): number {
 }
 
 export default function HomePage() {
+  const [userId, setUserId] = useState<string | null>(null);
   const [userEmail, setUserEmail] = useState<string | null>(null);
   const [userName, setUserName] = useState<string | null>(null);
   const [books, setBooks] = useState<Book[]>([]);
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("সব");
+  const [feedMode, setFeedMode] = useState<"all" | "following">("all");
   const [sortBy, setSortBy] = useState<"latest" | "popular" | "views">("latest");
   const [loadingBooks, setLoadingBooks] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -41,12 +43,16 @@ export default function HomePage() {
   const [page, setPage] = useState(0);
   const [booksError, setBooksError] = useState<string | null>(null);
 
-  function applyUser(user: { email?: string | null; user_metadata?: Record<string, unknown> } | null) {
+  function applyUser(
+    user: { id: string; email?: string | null; user_metadata?: Record<string, unknown> } | null
+  ) {
     if (!user) {
+      setUserId(null);
       setUserEmail(null);
       setUserName(null);
       return;
     }
+    setUserId(user.id);
     setUserEmail(user.email ?? null);
     const metaName =
       user.user_metadata?.full_name ||
@@ -74,6 +80,7 @@ export default function HomePage() {
     query: string,
     category: string,
     sort: "latest" | "popular" | "views",
+    mode: "all" | "following",
     append: boolean
   ) {
     if (append) {
@@ -86,6 +93,27 @@ export default function HomePage() {
     try {
       const from = pageIndex * PAGE_SIZE;
       const to = from + PAGE_SIZE - 1;
+
+      let followingIds: string[] = [];
+      if (mode === "following") {
+        if (!userId) {
+          setBooks([]);
+          setHasMore(false);
+          setLoadingBooks(false);
+          return;
+        }
+        const { data: fRows } = await supabase
+          .from("follows")
+          .select("following_id")
+          .eq("follower_id", userId);
+        followingIds = (fRows ?? []).map((r) => String(r.following_id));
+        if (followingIds.length === 0) {
+          setBooks([]);
+          setHasMore(false);
+          setLoadingBooks(false);
+          return;
+        }
+      }
 
       const orderCol =
         sort === "popular"
@@ -101,6 +129,10 @@ export default function HomePage() {
         )
         .order(orderCol, { ascending: false })
         .range(from, to);
+
+      if (mode === "following" && followingIds.length > 0) {
+        dbQuery = dbQuery.in("user_id", followingIds);
+      }
 
       if (category && category !== "সব") {
         dbQuery = dbQuery.eq("category", category);
@@ -134,14 +166,14 @@ export default function HomePage() {
 
   useEffect(() => {
     const timer = setTimeout(() => {
-      fetchBooks(0, searchQuery, selectedCategory, sortBy, false);
+      fetchBooks(0, searchQuery, selectedCategory, sortBy, feedMode, false);
     }, 300);
 
     return () => clearTimeout(timer);
-  }, [searchQuery, selectedCategory, sortBy]);
+  }, [searchQuery, selectedCategory, sortBy, feedMode, userId]);
 
   function handleLoadMore() {
-    fetchBooks(page + 1, searchQuery, selectedCategory, sortBy, true);
+    fetchBooks(page + 1, searchQuery, selectedCategory, sortBy, feedMode, true);
   }
 
   async function handleSignOut() {
@@ -277,6 +309,41 @@ export default function HomePage() {
               background: "#1e293b",
             }}
           >
+            <div style={{ display: "flex", gap: "0.5rem", marginBottom: "1rem", flexWrap: "wrap" }}>
+              <button
+                type="button"
+                onClick={() => setFeedMode("all")}
+                style={{
+                  padding: "0.45rem 1rem",
+                  borderRadius: "999px",
+                  border: `1px solid ${feedMode === "all" ? "#38bdf8" : "#475569"}`,
+                  background: feedMode === "all" ? "#38bdf8" : "#0f172a",
+                  color: feedMode === "all" ? "#0f172a" : "#cbd5e1",
+                  fontWeight: 700,
+                  fontSize: "0.88rem",
+                  cursor: "pointer",
+                }}
+              >
+                📚 সকল লেখা
+              </button>
+              <button
+                type="button"
+                onClick={() => setFeedMode("following")}
+                style={{
+                  padding: "0.45rem 1rem",
+                  borderRadius: "999px",
+                  border: `1px solid ${feedMode === "following" ? "#22c55e" : "#475569"}`,
+                  background: feedMode === "following" ? "#22c55e" : "#0f172a",
+                  color: feedMode === "following" ? "#052e16" : "#cbd5e1",
+                  fontWeight: 700,
+                  fontSize: "0.88rem",
+                  cursor: "pointer",
+                }}
+              >
+                👥 যাদের ফলো করি
+              </button>
+            </div>
+
             <div
               style={{
                 display: "flex",
@@ -288,7 +355,7 @@ export default function HomePage() {
               }}
             >
               <h2 style={{ margin: 0, fontSize: "1.15rem" }}>
-                প্রকাশিত বই ও গল্প
+                {feedMode === "following" ? "প্রিয় লেখকদের লেখা" : "প্রকাশিত বই ও গল্প"}
               </h2>
 
               <div style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem", alignItems: "center" }}>
@@ -371,7 +438,9 @@ export default function HomePage() {
               </p>
             ) : books.length === 0 ? (
               <p style={{ margin: 0, color: "#94a3b8", fontSize: "0.95rem" }}>
-                {searchQuery.trim()
+                {feedMode === "following"
+                  ? "আপনি এখনো কাউকে ফলো করেননি বা তাদের কোনো নতুন লেখা নেই।"
+                  : searchQuery.trim()
                   ? "এই নামে কোনো লেখা পাওয়া যায়নি।"
                   : "এই ক্যাটাগরিতে এখনো কোনো লেখা প্রকাশিত হয়নি।"}
               </p>
