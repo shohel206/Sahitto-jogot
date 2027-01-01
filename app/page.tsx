@@ -8,6 +8,7 @@ import InstallButton from "@/InstallButton";
 import NotificationBell from "@/components/NotificationBell";
 import AppMenuDrawer from "@/components/AppMenuDrawer";
 import BottomNav from "@/components/BottomNav";
+import WelcomePetalSplash from "@/components/WelcomePetalSplash";
 
 interface Book {
   id: string;
@@ -453,7 +454,7 @@ export default function HomePage() {
 
           <p style={{ color: "#cbd5e1", marginTop: 0 }}>
             {userEmail
-              ? `স্বাগতম, ${userName || userEmail} — আপনি এখন লেখা প্রকাশ করতে পারেন।`
+              ? `স্বাগত, ${userName || userEmail} — আপনি এখন লেখা প্রকাশ করতে পারেন।`
               : "পাঠক হিসেবে ঘুরে দেখুন, অথবা লেখক হিসেবে যুক্ত হতে লগইন করুন।"}
           </p>
 
@@ -727,6 +728,7 @@ export default function HomePage() {
           </div>
         </section>
       </div>
+      <WelcomePetalSplash userName={userName} userEmail={userEmail} />
       <BottomNav />
     </main>
   );
