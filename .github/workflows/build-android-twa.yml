@@ -3,19 +3,20 @@ name: Build Android TWA APK
 workflow_dispatch:
 inputs:
 app_name:
-description: "App name"
-required: true
-default: "সাহিত্য জগৎ"
+description: "Application Name"
+required: false
+default: "Sahitto Jogot"
+type: string
 package_name:
-description: "Android package ID"
-required: true
+description: "Android Package ID"
+required: false
 default: "app.vercel.sahitto_jogot.twa"
+type: string
 manifest_url:
-description: "Web Manifest URL"
-required: true
+description: "PWA Manifest URL"
+required: false
 default: "https://sahitto-jogot.vercel.app/manifest.webmanifest"
-​permissions:
-contents: write
+type: string
 ​jobs:
 build:
 runs-on: ubuntu-latest
@@ -37,17 +38,17 @@ uses: android-actions/setup-android@v3
 run: npm install -g @bubblewrap/cli
 ​- name: Initialize TWA project
 env:
-APP_NAME: ${{ inputs.app_name }}
-PACKAGE_NAME: ${{ inputs.package_name }}
-MANIFEST_URL: {{ inputs.manifest_url }}
+APP_NAME: "{{ inputs.app_name }}"
+PACKAGE_NAME: "{{ inputs.package_name }}"
+MANIFEST_URL: "{{ inputs.manifest_url }}"
 run: |
 set -e
-export ANDROID_HOME="{ANDROID_SDK_ROOT:-$ANDROID_HOME}"
+export ANDROID_HOME="{ANDROID_SDK_ROOT:-{ANDROID_HOME:-$HOME/Android/Sdk}}"
 mkdir -p android-twa
 cd android-twa
-​cat <<EOF > twa-manifest.json
+cat <<EOF > twa-manifest.json
 {
-"packageId": "{PACKAGE_NAME}",
+"packageId": "${PACKAGE_NAME}",
 "host": "sahitto-jogot.vercel.app",
 "name": "{APP_NAME}",
 "launcherName": "সাহিত্য জগৎ",
@@ -57,14 +58,13 @@ cd android-twa
 "themeColorDark": "#0F172A",
 "navigationColor": "#0F172A",
 "navigationColorDark": "#0F172A",
-"navigationDividerColor": "#0F172A",
-"navigationDividerColorDark": "#0F172A",
+"navigationDividerColor": "#1E293B",
+"navigationDividerColorDark": "#1E293B",
 "backgroundColor": "#0F172A",
 "enableNotifications": true,
 "startUrl": "/",
 "iconUrl": "https://sahitto-jogot.vercel.app/icon",
 "maskableIconUrl": "https://sahitto-jogot.vercel.app/icon",
-"monochromeIconUrl": "https://sahitto-jogot.vercel.app/icon",
 "splashScreenFadeOutDuration": 300,
 "signingKey": {
 "path": "./android.keystore",
@@ -76,42 +76,29 @@ cd android-twa
 "generatorApp": "bubblewrap-cli",
 "webManifestUrl": "${MANIFEST_URL}",
 "fallbackType": "customtabs",
-"features": {
-"locationDelegation": {
-"enabled": false
-},
-"playBilling": {
-"enabled": false
-}
-},
+"features": {},
 "alphaDependencies": {
 "enabled": false
 },
 "enableSiteSettingsShortcut": true,
 "isChromeOSOnly": false,
 "isMetaQuest": false,
-"fullScopeUrl": "https://sahitto-jogot.vercel.app/",
-"minSdkVersion": 21,
-"orientationLock": "default"
+"minSdkVersion": 21
 }
 EOF
-​keytool -genkeypair -v 
--keystore ./android.keystore 
--alias android 
--keyalg RSA 
--keysize 2048 
--validity 10000 
--storepass android123 
--keypass android123 
--dname "CN=Sahitto Jogot, OU=App, O=Sahitto Jogot, L=Dhaka, ST=Dhaka, C=BD"
-​yes | bubblewrap update --manifest=./twa-manifest.json --skipPwaValidation || true
+yes | bubblewrap update --manifest=./twa-manifest.json || true
 ​- name: Build Android APK
+env:
+KEYSTORE_PASS: "sahitto123"
 run: |
 set -e
-export ANDROID_HOME="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
+export ANDROID_HOME="{ANDROID_SDK_ROOT:-{ANDROID_HOME:-HOME/Android/Sdk}}"
 cd android-twa
-yes | bubblewrap build --skipPwaValidation
-​- name: Upload APK artifact
+if [ ! -f "./android.keystore" ]; then
+keytool -genkeypair -v -keystore ./android.keystore -alias android -keyalg RSA -keysize 2048 -validity 10000 -storepass "{KEYSTORE_PASS}" -keypass "${KEYSTORE_PASS}" -dname "CN=Sahitto Jogot, OU=App, O=Sahitto Jogot, L=Dhaka, ST=Dhaka, C=BD"
+fi
+bubblewrap build --skipPwaValidation
+​- name: Upload APK Artifact
 uses: actions/upload-artifact@v4
 with:
 name: sahitto-jogot-apk
