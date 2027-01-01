@@ -4,6 +4,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { supabase } from "@/lib/supabase";
+import PushNotificationButton from "@/components/PushNotificationButton";
 
 interface AppMenuDrawerProps {
   userEmail: string | null;
@@ -174,6 +175,12 @@ export default function AppMenuDrawer({
               >
                 🔐 লগইন
               </Link>
+            )}
+
+            {userEmail && (
+              <div style={{ padding: "0.2rem 0" }}>
+                <PushNotificationButton />
+              </div>
             )}
 
             <button
