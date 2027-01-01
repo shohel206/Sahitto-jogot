@@ -38,19 +38,19 @@ uses: android-actions/setup-android@v3
 run: npm install -g @bubblewrap/cli
 ​- name: Initialize TWA project
 env:
-APP_NAME: "{{ inputs.app_name }}"
-PACKAGE_NAME: "{{ inputs.package_name }}"
-MANIFEST_URL: "{{ inputs.manifest_url }}"
+APP_NAME: {{ inputs.app_name || 'Sahitto Jogot' }}
+PACKAGE_NAME: ${{ inputs.package_name || 'app.vercel.sahitto_jogot.twa' }}
+MANIFEST_URL: ${{ inputs.manifest_url || 'https://sahitto-jogot.vercel.app/manifest.webmanifest' }}
 run: |
 set -e
-export ANDROID_HOME="{ANDROID_SDK_ROOT:-{ANDROID_HOME:-$HOME/Android/Sdk}}"
+export ANDROID_HOME="${ANDROID_SDK_ROOT:-$HOME/Android/Sdk}"
 mkdir -p android-twa
 cd android-twa
 cat <<EOF > twa-manifest.json
 {
 "packageId": "${PACKAGE_NAME}",
 "host": "sahitto-jogot.vercel.app",
-"name": "{APP_NAME}",
+"name": "${APP_NAME}",
 "launcherName": "সাহিত্য জগৎ",
 "display": "standalone",
 "orientation": "default",
@@ -74,7 +74,7 @@ cat <<EOF > twa-manifest.json
 "appVersionCode": 1,
 "shortcuts": [],
 "generatorApp": "bubblewrap-cli",
-"webManifestUrl": "${MANIFEST_URL}",
+"webManifestUrl": "{MANIFEST_URL}",
 "fallbackType": "customtabs",
 "features": {},
 "alphaDependencies": {
@@ -86,20 +86,20 @@ cat <<EOF > twa-manifest.json
 "minSdkVersion": 21
 }
 EOF
-yes | bubblewrap update --manifest=./twa-manifest.json || true
+bubblewrap update --manifest=./twa-manifest.json --skipPwaValidation || true
 ​- name: Build Android APK
 env:
 KEYSTORE_PASS: "sahitto123"
 run: |
 set -e
-export ANDROID_HOME="{ANDROID_SDK_ROOT:-{ANDROID_HOME:-HOME/Android/Sdk}}"
+export ANDROID_HOME="{ANDROID_SDK_ROOT:-$HOME/Android/Sdk}"
 cd android-twa
 if [ ! -f "./android.keystore" ]; then
-keytool -genkeypair -v -keystore ./android.keystore -alias android -keyalg RSA -keysize 2048 -validity 10000 -storepass "{KEYSTORE_PASS}" -keypass "${KEYSTORE_PASS}" -dname "CN=Sahitto Jogot, OU=App, O=Sahitto Jogot, L=Dhaka, ST=Dhaka, C=BD"
+keytool -genkeypair -v -keystore ./android.keystore -alias android -keyalg RSA -keysize 2048 -validity 10000 -storepass "${KEYSTORE_PASS}" -keypass "{KEYSTORE_PASS}" -dname "CN=Sahitto Jogot, OU=App, O=Sahitto Jogot, L=Dhaka, ST=Dhaka, C=BD"
 fi
-bubblewrap build --skipPwaValidation
+printf "%s\n%s\n" "{KEYSTORE_PASS}" "{KEYSTORE_PASS}" | bubblewrap build --skipPwaValidation
 ​- name: Upload APK Artifact
 uses: actions/upload-artifact@v4
 with:
 name: sahitto-jogot-apk
-path: android-twa//*.apkapk
+path: android-twa//*.apk
