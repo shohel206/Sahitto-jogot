@@ -1,6 +1,6 @@
-
 import type { Metadata } from "next";
 import Script from "next/script";
+import GlobalCallListener from "@/components/GlobalCallListener";
 
 export const metadata: Metadata = {
   title: "সাহিত্য জগৎ | Sahitto Jogot",
@@ -17,6 +17,7 @@ export default function RootLayout({
     <html lang="bn">
       <body style={{ margin: 0, fontFamily: "sans-serif" }}>
         {children}
+        <GlobalCallListener />
         <Script
           id="register-sw"
           strategy="afterInteractive"
