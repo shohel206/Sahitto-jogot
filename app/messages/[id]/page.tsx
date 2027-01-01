@@ -228,6 +228,18 @@ export default function DirectChatPage() {
           offer,
         },
       });
+
+      // অ্যাপ বন্ধ থাকলেও রিসিভারের ফোনে কল নোটিফিকেশন পাঠানো
+      await fetch("/api/push/send", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          receiverId: partnerId,
+          title: mode === "video" ? "📹 ইনকামিং ভিডিও কল" : "📞 ইনকামিং ভয়েস কল",
+          body: `${partnerName || "সাহিত্য জগৎ"} আপনাকে কল দিচ্ছেন...`,
+          url: `/messages/${currentUserId}`,
+        }),
+      }).catch(() => {});
     } catch (err: unknown) {
       cleanupCall(false);
       setError(
