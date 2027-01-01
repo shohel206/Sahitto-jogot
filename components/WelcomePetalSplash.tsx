@@ -1,735 +1,200 @@
 
 "use client";
 
-import { useEffect, useState } from "react";
-import Link from "next/link";
-import { supabase } from "@/lib/supabase";
-import InstallButton from "@/InstallButton";
-import NotificationBell from "@/components/NotificationBell";
-import AppMenuDrawer from "@/components/AppMenuDrawer";
-import BottomNav from "@/components/BottomNav";
-import WelcomePetalSplash from "@/components/WelcomePetalSplash";
+import { useEffect, useMemo, useState } from "react";
 
-interface Book {
-  id: string;
-  title: string;
-  author_name: string | null;
-  category?: string | null;
-  content: string | null;
-  cover_url: string | null;
-  likes_count?: number | null;
-  views_count?: number | null;
-  created_at?: string;
+interface WelcomePetalSplashProps {
+  userName?: string | null;
+  userEmail?: string | null;
 }
 
-const PAGE_SIZE = 12;
-const CATEGORIES = ["সব", "গল্প", "উপন্যাস", "কবিতা", "প্রবন্ধ", "হরর", "থ্রিলার", "অন্যান্য"];
-
-function getReadingTime(content: string | null): number {
-  if (!content) return 1;
-  const words = content.trim().split(/\s+/).filter(Boolean).length;
-  return Math.max(1, Math.ceil(words / 180));
+interface PetalItem {
+  id: number;
+  flower: string;
+  left: number;
+  delay: number;
+  duration: number;
+  size: number;
+  drift: number;
+  rotate: number;
 }
 
-function toBanglaNumber(num: number): string {
-  const map: Record<string, string> = {
-    "0": "০",
-    "1": "১",
-    "2": "২",
-    "3": "৩",
-    "4": "৪",
-    "5": "৫",
-    "6": "৬",
-    "7": "৭",
-    "8": "৮",
-    "9": "৯",
-  };
-  return String(num).replace(/\d/g, (d) => map[d] || d);
-}
+// একেক সময় একেক ফুলের সেট (র‍্যান্ডমভাবে নির্বাচন হবে)
+const FLOWER_SETS: { label: string; flowers: string[] }[] = [
+  { label: "গোলাপের শুভেচ্ছা", flowers: ["🌹", "🌸", "🌺", "🌷"] },
+  { label: "পদ্ম ও শাপলার শুভেচ্ছা", flowers: ["🪷", "🌸", "💮", "✨"] },
+  { label: "বসন্তের ফুল", flowers: ["🌻", "🌼", "🌷", "💐"] },
+  { label: "রজনীগন্ধা ও লিলি", flowers: ["🪻", "🤍", "🌸", "✿"] },
+  { label: "সাহিত্য কুঞ্জ", flowers: ["🌺", "🪷", "🌹", "🌼"] },
+];
 
-export default function HomePage() {
-  const [userId, setUserId] = useState<string | null>(null);
-  const [userEmail, setUserEmail] = useState<string | null>(null);
-  const [userName, setUserName] = useState<string | null>(null);
-  const [books, setBooks] = useState<Book[]>([]);
-  const [trendingBooks, setTrendingBooks] = useState<Book[]>([]);
-  const [searchQuery, setSearchQuery] = useState("");
-  const [selectedCategory, setSelectedCategory] = useState("সব");
-  const [feedMode, setFeedMode] = useState<"all" | "following">("all");
-  const [sortBy, setSortBy] = useState<"latest" | "popular" | "views">("latest");
-  const [loadingBooks, setLoadingBooks] = useState(true);
-  const [loadingMore, setLoadingMore] = useState(false);
-  const [hasMore, setHasMore] = useState(false);
-  const [page, setPage] = useState(0);
-  const [booksError, setBooksError] = useState<string | null>(null);
+export default function WelcomePetalSplash({
+  userName,
+  userEmail,
+}: WelcomePetalSplashProps) {
+  const [visible, setVisible] = useState(false);
 
-  function applyUser(
-    user: { id: string; email?: string | null; user_metadata?: Record<string, unknown> } | null
-  ) {
-    if (!user) {
-      setUserId(null);
-      setUserEmail(null);
-      setUserName(null);
-      return;
-    }
-    setUserId(user.id);
-    setUserEmail(user.email ?? null);
-    const metaName =
-      user.user_metadata?.full_name ||
-      user.user_metadata?.name ||
-      user.user_metadata?.username;
-    setUserName(metaName ? String(metaName) : null);
-  }
-
-  useEffect(() => {
-    supabase.auth.getUser().then(({ data }) => {
-      applyUser(data.user ?? null);
-    });
-
-    supabase
-      .from("books")
-      .select(
-        "id, title, author_name, category, content, cover_url, likes_count, views_count, created_at"
-      )
-      .order("likes_count", { ascending: false })
-      .limit(5)
-      .then(({ data }) => {
-        setTrendingBooks((data as Book[]) ?? []);
-      });
-
-    const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
-      applyUser(session?.user ?? null);
-    });
-
-    return () => {
-      listener.subscription.unsubscribe();
-    };
+  // এই সেশনে র‍্যান্ডম ফুলের সেট নির্বাচন
+  const chosenSet = useMemo(() => {
+    const idx = Math.floor(Math.random() * FLOWER_SETS.length);
+    return FLOWER_SETS[idx];
   }, []);
 
-  async function handleShareApp() {
-    if (typeof window === "undefined") return;
-    const url = window.location.origin;
-    const text = "“সাহিত্য জগৎ” — বাংলা গল্প, উপন্যাস ও কবিতার চমৎকার প্ল্যাটফর্ম! আপনিও ঘুরে আসুন:";
-    try {
-      if (navigator.share) {
-        await navigator.share({
-          title: "সাহিত্য জগৎ",
-          text,
-          url,
-        });
-      } else {
-        await navigator.clipboard.writeText(`${text} ${url}`);
-      }
-    } catch {
-      // ইউজার শেয়ার বাতিল করলে কিছু করার নেই
-    }
-  }
-
-  async function fetchBooks(
-    pageIndex: number,
-    query: string,
-    category: string,
-    sort: "latest" | "popular" | "views",
-    mode: "all" | "following",
-    append: boolean
-  ) {
-    if (append) {
-      setLoadingMore(true);
-    } else {
-      setLoadingBooks(true);
-    }
-    setBooksError(null);
-
-    try {
-      const from = pageIndex * PAGE_SIZE;
-      const to = from + PAGE_SIZE - 1;
-
-      let followingIds: string[] = [];
-      if (mode === "following") {
-        if (!userId) {
-          setBooks([]);
-          setHasMore(false);
-          setLoadingBooks(false);
-          return;
-        }
-        const { data: fRows } = await supabase
-          .from("follows")
-          .select("following_id")
-          .eq("follower_id", userId);
-        followingIds = (fRows ?? []).map((r) => String(r.following_id));
-        if (followingIds.length === 0) {
-          setBooks([]);
-          setHasMore(false);
-          setLoadingBooks(false);
-          return;
-        }
-      }
-
-      const orderCol =
-        sort === "popular"
-          ? "likes_count"
-          : sort === "views"
-          ? "views_count"
-          : "created_at";
-
-      let dbQuery = supabase
-        .from("books")
-        .select(
-          "id, title, author_name, category, content, cover_url, likes_count, views_count, created_at"
-        )
-        .order(orderCol, { ascending: false })
-        .range(from, to);
-
-      if (mode === "following" && followingIds.length > 0) {
-        dbQuery = dbQuery.in("user_id", followingIds);
-      }
-
-      if (category && category !== "সব") {
-        dbQuery = dbQuery.eq("category", category);
-      }
-
-      const trimmed = query.trim();
-      if (trimmed) {
-        dbQuery = dbQuery.or(
-          `title.ilike.%${trimmed}%,author_name.ilike.%${trimmed}%`
-        );
-      }
-
-      const { data, error } = await dbQuery;
-      if (error) throw error;
-
-      const fetched = (data as Book[]) ?? [];
-      setBooks((prev) => (append ? [...prev, ...fetched] : fetched));
-      setHasMore(fetched.length === PAGE_SIZE);
-      setPage(pageIndex);
-    } catch (err: unknown) {
-      const message =
-        err && typeof err === "object" && "message" in err
-          ? String((err as { message: unknown }).message)
-          : "লেখাগুলো লোড করতে সমস্যা হয়েছে।";
-      setBooksError(message);
-    } finally {
-      setLoadingBooks(false);
-      setLoadingMore(false);
-    }
-  }
+  // ঝরে পড়া ফুল ও পাপড়ির তালিকা
+  const petals = useMemo<PetalItem[]>(() => {
+    return Array.from({ length: 24 }, (_, i) => {
+      const flower =
+        chosenSet.flowers[Math.floor(Math.random() * chosenSet.flowers.length)];
+      return {
+        id: i,
+        flower,
+        left: Math.random() * 100,
+        delay: Math.random() * 1.4,
+        duration: 2.8 + Math.random() * 2.2,
+        size: 18 + Math.random() * 16,
+        drift: (Math.random() - 0.5) * 90,
+        rotate: (Math.random() > 0.5 ? 1 : -1) * (240 + Math.random() * 360),
+      };
+    });
+  }, [chosenSet]);
 
   useEffect(() => {
-    const timer = setTimeout(() => {
-      fetchBooks(0, searchQuery, selectedCategory, sortBy, feedMode, false);
-    }, 300);
+    if (typeof window === "undefined") return;
+    const key = "sahityo_welcome_shown_session";
+    if (sessionStorage.getItem(key)) return;
 
-    return () => clearTimeout(timer);
-  }, [searchQuery, selectedCategory, sortBy, feedMode, userId]);
+    sessionStorage.setItem(key, "1");
+    setVisible(true);
 
-  function handleLoadMore() {
-    fetchBooks(page + 1, searchQuery, selectedCategory, sortBy, feedMode, true);
-  }
+    const timer = window.setTimeout(() => {
+      setVisible(false);
+    }, 3800);
 
-  async function handleSignOut() {
-    await supabase.auth.signOut();
-  }
+    return () => window.clearTimeout(timer);
+  }, []);
+
+  if (!visible) return null;
+
+  const displayName =
+    (userName && userName.trim()) ||
+    (userEmail ? userEmail.split("@")[0] : "প্রিয় পাঠক");
 
   return (
-    <main
+    <div
+      onClick={() => setVisible(false)}
+      role="dialog"
+      aria-label="স্বাগতম"
       style={{
-        minHeight: "100vh",
-        background: "#0f172a",
-        color: "#f8fafc",
+        position: "fixed",
+        inset: 0,
+        zIndex: 100000,
+        background:
+          "radial-gradient(circle at center, rgba(15, 23, 42, 0.88) 0%, rgba(2, 6, 23, 0.96) 100%)",
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        overflow: "hidden",
+        cursor: "pointer",
         padding: "1.5rem",
-        paddingBottom: "5.5rem",
       }}
     >
-      <div style={{ maxWidth: "820px", margin: "0 auto" }}>
-        <header
+      <style>{`
+        @keyframes petalFall {
+          0% {
+            transform: translate3d(0, -12vh, 0) rotate(0deg);
+            opacity: 0;
+          }
+          15% {
+            opacity: 1;
+          }
+          85% {
+            opacity: 1;
+          }
+          100% {
+            transform: translate3d(var(--drift), 110vh, 0) rotate(var(--rot));
+            opacity: 0;
+          }
+        }
+        @keyframes welcomePop {
+          0% {
+            transform: scale(0.86);
+            opacity: 0;
+          }
+          100% {
+            transform: scale(1);
+            opacity: 1;
+          }
+        }
+      `}</style>
+
+      {/* ঝরে পড়া ফুল ও পাপড়ি */}
+      {petals.map((p) => (
+        <span
+          key={p.id}
+          style={
+            {
+              position: "absolute",
+              top: "-40px",
+              left: `${p.left}%`,
+              fontSize: `${p.size}px`,
+              lineHeight: 1,
+              pointerEvents: "none",
+              "--drift": `${p.drift}px`,
+              "--rot": `${p.rotate}deg`,
+              animation: `petalFall ${p.duration}s linear ${p.delay}s forwards`,
+            } as React.CSSProperties
+          }
+        >
+          {p.flower}
+        </span>
+      ))}
+
+      {/* স্বাগত কার্ড */}
+      <div
+        style={{
+          position: "relative",
+          zIndex: 2,
+          textAlign: "center",
+          padding: "2rem 1.75rem",
+          borderRadius: "24px",
+          background: "rgba(30, 41, 59, 0.82)",
+          border: "1px solid rgba(56, 189, 248, 0.45)",
+          boxShadow: "0 20px 50px rgba(0, 0, 0, 0.55)",
+          maxWidth: "360px",
+          width: "100%",
+          animation: "welcomePop 0.45s ease-out forwards",
+        }}
+      >
+        <div style={{ fontSize: "2.6rem", marginBottom: "0.5rem" }}>
+          {chosenSet.flowers[0]} {chosenSet.flowers[1]}
+        </div>
+        <div
           style={{
-            display: "flex",
-            justifyContent: "space-between",
-            alignItems: "center",
-            paddingBottom: "0.9rem",
-            borderBottom: "1px solid #334155",
-            gap: "0.75rem",
+            fontSize: "0.82rem",
+            color: "#fcd34d",
+            fontWeight: 700,
+            marginBottom: "0.35rem",
           }}
         >
-          <div style={{ minWidth: 0 }}>
-            <h1 style={{ margin: 0, fontSize: "1.45rem" }}>সাহিত্য জগৎ</h1>
-            <p style={{ margin: "0.15rem 0 0", color: "#94a3b8", fontSize: "0.78rem" }}>
-              বাংলা সাহিত্য ও বহু-লেখক প্রকাশনা প্ল্যাটফর্ম
-            </p>
-          </div>
-
-          <div style={{ display: "flex", gap: "0.5rem", alignItems: "center", flexShrink: 0 }}>
-            {!userEmail && (
-              <Link
-                href="/auth"
-                style={{
-                  padding: "0.45rem 0.8rem",
-                  borderRadius: "8px",
-                  background: "#38bdf8",
-                  color: "#0f172a",
-                  textDecoration: "none",
-                  fontWeight: 700,
-                  fontSize: "0.85rem",
-                }}
-              >
-                লগইন
-              </Link>
-            )}
-            <NotificationBell userId={userId} />
-            <AppMenuDrawer
-              userEmail={userEmail}
-              onSignOut={handleSignOut}
-              onShareApp={handleShareApp}
-            />
-          </div>
-        </header>
-
-        <section style={{ marginTop: "1.25rem" }}>
-          <div style={{ marginBottom: "0.85rem" }}>
-            <InstallButton />
-          </div>
-          {/* বইটই স্টাইল রাউন্ডেড সার্চ বার */}
-          <div style={{ marginBottom: "1rem" }}>
-            <input
-              type="search"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="🔍 বই, গল্প, লেখক ইত্যাদি খুঁজুন..."
-              style={{
-                width: "100%",
-                boxSizing: "border-box",
-                padding: "0.85rem 1.2rem",
-                borderRadius: "999px",
-                border: "1px solid #334155",
-                background: "#1e293b",
-                color: "#f8fafc",
-                fontSize: "0.95rem",
-                outline: "none",
-              }}
-            />
-          </div>
-
-          {/* ফিচার্ড ব্যানার / প্রোমো কার্ড */}
-          <div
-            style={{
-              marginBottom: "1.25rem",
-              padding: "1.25rem 1.4rem",
-              borderRadius: "16px",
-              background: "linear-gradient(135deg, #0284c7 0%, #6366f1 100%)",
-              color: "#ffffff",
-              display: "flex",
-              justifyContent: "space-between",
-              alignItems: "center",
-              gap: "1rem",
-              flexWrap: "wrap",
-            }}
-          >
-            <div>
-              <div style={{ fontSize: "0.8rem", fontWeight: 700, opacity: 0.9 }}>
-                ✨ সাহিত্য জগৎ বিশেষ
-              </div>
-              <h2 style={{ margin: "0.25rem 0", fontSize: "1.25rem" }}>
-                আপনার লেখা ছড়িয়ে দিন হাজারো পাঠকের কাছে
-              </h2>
-              <p style={{ margin: 0, fontSize: "0.86rem", opacity: 0.92 }}>
-                গল্প, কবিতা বা ধারাবাহিক উপন্যাস লিখে আজই প্রকাশ করুন।
-              </p>
-            </div>
-            <Link
-              href="/write"
-              style={{
-                padding: "0.55rem 1.1rem",
-                borderRadius: "999px",
-                background: "#ffffff",
-                color: "#0f172a",
-                textDecoration: "none",
-                fontWeight: 800,
-                fontSize: "0.88rem",
-              }}
-            >
-              ✍️ লেখা শুরু করুন
-            </Link>
-          </div>
-
-          {/* বইটই স্টাইল ট্রেন্ডিং র‍্যাংকিং লিস্ট (১, ২, ৩...) */}
-          {trendingBooks.length > 0 && !searchQuery.trim() && (
-            <div
-              id="trending"
-              style={{
-                marginBottom: "1.25rem",
-                padding: "1.1rem 1.25rem",
-                borderRadius: "14px",
-                border: "1px solid #334155",
-                background: "#1e293b",
-              }}
-            >
-              <h2 style={{ margin: "0 0 0.85rem", fontSize: "1.15rem" }}>
-                ⚡ ট্রেন্ডিং লেখাগুলো
-              </h2>
-              <div style={{ display: "grid", gap: "0.75rem" }}>
-                {trendingBooks.map((tb, idx) => (
-                  <Link
-                    key={tb.id}
-                    href={`/books/${tb.id}`}
-                    style={{
-                      display: "flex",
-                      alignItems: "center",
-                      gap: "0.85rem",
-                      textDecoration: "none",
-                      color: "inherit",
-                      padding: "0.55rem",
-                      borderRadius: "10px",
-                      background: "#0f172a",
-                      border: "1px solid #334155",
-                    }}
-                  >
-                    <div
-                      style={{
-                        width: "30px",
-                        textAlign: "center",
-                        fontSize: "1.5rem",
-                        fontWeight: 900,
-                        color: idx === 0 ? "#fbbf24" : idx === 1 ? "#cbd5e1" : "#38bdf8",
-                        flexShrink: 0,
-                      }}
-                    >
-                      {toBanglaNumber(idx + 1)}
-                    </div>
-                    {tb.cover_url ? (
-                      <img
-                        src={tb.cover_url}
-                        alt={tb.title}
-                        style={{
-                          width: "52px",
-                          height: "68px",
-                          objectFit: "cover",
-                          borderRadius: "8px",
-                          flexShrink: 0,
-                        }}
-                      />
-                    ) : (
-                      <div
-                        style={{
-                          width: "52px",
-                          height: "68px",
-                          borderRadius: "8px",
-                          background: "linear-gradient(135deg, #1e293b, #334155)",
-                          display: "flex",
-                          alignItems: "center",
-                          justifyContent: "center",
-                          color: "#38bdf8",
-                          fontWeight: 800,
-                          fontSize: "1.2rem",
-                          flexShrink: 0,
-                        }}
-                      >
-                        {tb.title ? tb.title.charAt(0) : "স"}
-                      </div>
-                    )}
-                    <div style={{ minWidth: 0, flex: 1 }}>
-                      <div
-                        style={{
-                          fontWeight: 700,
-                          fontSize: "0.98rem",
-                          color: "#f8fafc",
-                          whiteSpace: "nowrap",
-                          overflow: "hidden",
-                          textOverflow: "ellipsis",
-                        }}
-                      >
-                        {tb.title}
-                      </div>
-                      <div style={{ fontSize: "0.82rem", color: "#94a3b8", marginTop: "2px" }}>
-                        {tb.author_name || "অজানা লেখক"}
-                      </div>
-                      <div style={{ fontSize: "0.78rem", color: "#fbbf24", marginTop: "4px" }}>
-                        ❤️ {tb.likes_count || 0} &nbsp;•&nbsp; 👁️ {tb.views_count || 0}
-                      </div>
-                    </div>
-                  </Link>
-                ))}
-              </div>
-            </div>
-          )}
-
-          <p style={{ color: "#cbd5e1", marginTop: 0 }}>
-            {userEmail
-              ? `স্বাগতম, ${userName || userEmail} — আপনি এখন লেখা প্রকাশ করতে পারেন।`
-              : "পাঠক হিসেবে ঘুরে দেখুন, অথবা লেখক হিসেবে যুক্ত হতে লগইন করুন।"}
-          </p>
-
-          <div
-            style={{
-              marginTop: "1rem",
-              padding: "1.25rem",
-              borderRadius: "12px",
-              border: "1px solid #334155",
-              background: "#1e293b",
-            }}
-          >
-            <div style={{ display: "flex", gap: "0.5rem", marginBottom: "1rem", flexWrap: "wrap" }}>
-              <button
-                type="button"
-                onClick={() => setFeedMode("all")}
-                style={{
-                  padding: "0.45rem 1rem",
-                  borderRadius: "999px",
-                  border: `1px solid ${feedMode === "all" ? "#38bdf8" : "#475569"}`,
-                  background: feedMode === "all" ? "#38bdf8" : "#0f172a",
-                  color: feedMode === "all" ? "#0f172a" : "#cbd5e1",
-                  fontWeight: 700,
-                  fontSize: "0.88rem",
-                  cursor: "pointer",
-                }}
-              >
-                📚 সকল লেখা
-              </button>
-              <button
-                type="button"
-                onClick={() => setFeedMode("following")}
-                style={{
-                  padding: "0.45rem 1rem",
-                  borderRadius: "999px",
-                  border: `1px solid ${feedMode === "following" ? "#22c55e" : "#475569"}`,
-                  background: feedMode === "following" ? "#22c55e" : "#0f172a",
-                  color: feedMode === "following" ? "#052e16" : "#cbd5e1",
-                  fontWeight: 700,
-                  fontSize: "0.88rem",
-                  cursor: "pointer",
-                }}
-              >
-                👥 যাদের ফলো করি
-              </button>
-            </div>
-
-            <div
-              style={{
-                display: "flex",
-                flexWrap: "wrap",
-                gap: "0.75rem",
-                justifyContent: "space-between",
-                alignItems: "center",
-                marginBottom: "1rem",
-              }}
-            >
-              <h2 style={{ margin: 0, fontSize: "1.15rem" }}>
-                {feedMode === "following" ? "প্রিয় লেখকদের লেখা" : "প্রকাশিত বই ও গল্প"}
-              </h2>
-
-              <div style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem", alignItems: "center" }}>
-                <select
-                  value={sortBy}
-                  onChange={(e) => setSortBy(e.target.value as "latest" | "popular" | "views")}
-                  style={{
-                    padding: "0.5rem 0.7rem",
-                    borderRadius: "8px",
-                    border: "1px solid #475569",
-                    background: "#0f172a",
-                    color: "#f8fafc",
-                    fontSize: "0.88rem",
-                  }}
-                >
-                  <option value="latest">নতুন লেখা</option>
-                  <option value="popular">জনপ্রিয় (লাইক)</option>
-                  <option value="views">সর্বাধিক পঠিত</option>
-                </select>
-              </div>
-            </div>
-
-            <div
-              style={{
-                display: "flex",
-                flexWrap: "wrap",
-                gap: "0.5rem",
-                marginBottom: "1.25rem",
-              }}
-            >
-              {CATEGORIES.map((cat) => {
-                const active = selectedCategory === cat;
-                return (
-                  <button
-                    key={cat}
-                    type="button"
-                    onClick={() => setSelectedCategory(cat)}
-                    style={{
-                      padding: "0.38rem 0.85rem",
-                      borderRadius: "999px",
-                      border: `1px solid ${active ? "#38bdf8" : "#475569"}`,
-                      background: active ? "#38bdf8" : "#0f172a",
-                      color: active ? "#0f172a" : "#cbd5e1",
-                      cursor: "pointer",
-                      fontSize: "0.85rem",
-                      fontWeight: active ? 700 : 500,
-                    }}
-                  >
-                    {cat}
-                  </button>
-                );
-              })}
-            </div>
-
-            {loadingBooks ? (
-              <p style={{ margin: 0, color: "#94a3b8", fontSize: "0.95rem" }}>
-                লেখাগুলো লোড হচ্ছে...
-              </p>
-            ) : booksError ? (
-              <p style={{ margin: 0, color: "#fca5a5", fontSize: "0.95rem" }}>
-                এরর: {booksError}
-              </p>
-            ) : books.length === 0 ? (
-              <p style={{ margin: 0, color: "#94a3b8", fontSize: "0.95rem" }}>
-                {feedMode === "following"
-                  ? "আপনি এখনো কাউকে ফলো করেননি বা তাদের কোনো নতুন লেখা নেই।"
-                  : searchQuery.trim()
-                  ? "এই নামে কোনো লেখা পাওয়া যায়নি।"
-                  : "এই ক্যাটাগরিতে এখনো কোনো লেখা প্রকাশিত হয়নি।"}
-              </p>
-            ) : (
-              <>
-                <div
-                  style={{
-                    display: "grid",
-                    gridTemplateColumns: "repeat(auto-fill, minmax(220px, 1fr))",
-                    gap: "1rem",
-                  }}
-                >
-                  {books.map((book) => (
-                    <Link
-                      key={book.id}
-                      href={`/books/${book.id}`}
-                      style={{ textDecoration: "none", color: "inherit", display: "flex" }}
-                    >
-                      <article
-                        style={{
-                          background: "#0f172a",
-                          border: "1px solid #334155",
-                          borderRadius: "10px",
-                          overflow: "hidden",
-                          display: "flex",
-                          flexDirection: "column",
-                          width: "100%",
-                          cursor: "pointer",
-                        }}
-                      >
-                        {book.cover_url ? (
-                          <img
-                            src={book.cover_url}
-                            alt={book.title}
-                            style={{
-                              width: "100%",
-                              height: "150px",
-                              objectFit: "cover",
-                              display: "block",
-                            }}
-                          />
-                        ) : (
-                          <div
-                            style={{
-                              width: "100%",
-                              height: "150px",
-                              background: "linear-gradient(135deg, #1e293b, #334155)",
-                              display: "flex",
-                              alignItems: "center",
-                              justifyContent: "center",
-                              color: "#38bdf8",
-                              fontSize: "2.2rem",
-                              fontWeight: 700,
-                            }}
-                          >
-                            {book.title ? book.title.charAt(0) : "স"}
-                          </div>
-                        )}
-
-                        <div style={{ padding: "0.9rem", flex: 1 }}>
-                          {book.category && (
-                            <span
-                              style={{
-                                display: "inline-block",
-                                marginBottom: "0.4rem",
-                                padding: "0.18rem 0.55rem",
-                                borderRadius: "999px",
-                                background: "#1e293b",
-                                border: "1px solid #334155",
-                                color: "#38bdf8",
-                                fontSize: "0.75rem",
-                                fontWeight: 600,
-                              }}
-                            >
-                              {book.category}
-                            </span>
-                          )}
-                          <h3 style={{ margin: "0 0 0.35rem", fontSize: "1.05rem", color: "#f8fafc" }}>
-                            {book.title}
-                          </h3>
-                          <p style={{ margin: "0 0 0.6rem", fontSize: "0.85rem", color: "#38bdf8" }}>
-                            লেখক: {book.author_name || "অজানা লেখক"}
-                          </p>
-                          <p
-                            style={{
-                              margin: 0,
-                              fontSize: "0.88rem",
-                              color: "#94a3b8",
-                              lineHeight: 1.5,
-                              display: "-webkit-box",
-                              WebkitLineClamp: 3,
-                              WebkitBoxOrient: "vertical",
-                              overflow: "hidden",
-                            }}
-                          >
-                            {book.content}
-                          </p>
-
-                          <div
-                            style={{
-                              marginTop: "0.75rem",
-                              paddingTop: "0.6rem",
-                              borderTop: "1px solid #1e293b",
-                              display: "flex",
-                              justifyContent: "space-between",
-                              alignItems: "center",
-                              fontSize: "0.78rem",
-                              color: "#94a3b8",
-                            }}
-                          >
-                            <span>
-                              ❤️ {book.likes_count || 0} &nbsp;•&nbsp; 👁️ {book.views_count || 0}
-                            </span>
-                            <span>~{getReadingTime(book.content)} মিনিট</span>
-                          </div>
-                        </div>
-                      </article>
-                    </Link>
-                  ))}
-                </div>
-
-                {hasMore && (
-                  <div style={{ textAlign: "center", marginTop: "1.5rem" }}>
-                    <button
-                      type="button"
-                      onClick={handleLoadMore}
-                      disabled={loadingMore}
-                      style={{
-                        padding: "0.65rem 1.5rem",
-                        borderRadius: "8px",
-                        border: "1px solid #38bdf8",
-                        background: "transparent",
-                        color: "#38bdf8",
-                        cursor: loadingMore ? "not-allowed" : "pointer",
-                        fontSize: "0.92rem",
-                        fontWeight: 600,
-                      }}
-                    >
-                      {loadingMore ? "লোড হচ্ছে..." : "আরও লেখা দেখুন"}
-                    </button>
-                  </div>
-                )}
-              </>
-            )}
-          </div>
-        </section>
+          {chosenSet.label}
+        </div>
+        <h2
+          style={{
+            margin: "0 0 0.4rem",
+            fontSize: "1.55rem",
+            color: "#f8fafc",
+            fontWeight: 800,
+          }}
+        >
+          স্বাগত, {displayName}
+        </h2>
+        <p style={{ margin: 0, color: "#cbd5e1", fontSize: "0.9rem" }}>
+          সাহিত্য জগতে আপনাকে আন্তরিক শুভেচ্ছা
+        </p>
+        <div style={{ marginTop: "1rem", fontSize: "0.75rem", color: "#94a3b8" }}>
+          ট্যাপ করলে বন্ধ হবে
+        </div>
       </div>
-      <WelcomePetalSplash userName={userName} userEmail={userEmail} />
-      <BottomNav />
-    </main>
+    </div>
   );
 }
