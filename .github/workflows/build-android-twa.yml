@@ -140,7 +140,9 @@ jobs:
           if [ ! -f "./android.keystore" ]; then
             keytool -genkeypair -v -keystore ./android.keystore -alias android -keyalg RSA -keysize 2048 -validity 10000 -storepass "${KEYSTORE_PASS}" -keypass "${KEYSTORE_PASS}" -dname "CN=Sahitto Jogot, OU=App, O=Sahitto Jogot, L=Dhaka, ST=Dhaka, C=BD"
           fi
-          printf "%s\n%s\n" "${KEYSTORE_PASS}" "${KEYSTORE_PASS}" | bubblewrap build --skipPwaValidation
+          echo "sdk.dir=${SDK_PATH}" > local.properties
+          chmod +x ./gradlew
+          ./gradlew assembleRelease -Pandroid.injected.signing.store.file="$(pwd)/android.keystore" -Pandroid.injected.signing.store.password="${KEYSTORE_PASS}" -Pandroid.injected.signing.key.alias="android" -Pandroid.injected.signing.key.password="${KEYSTORE_PASS}"
           mkdir -p ../dist-apk
           find . -name "*.apk" -exec cp {} ../dist-apk/ \;
 
