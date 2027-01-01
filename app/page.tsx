@@ -251,11 +251,24 @@ export default function HomePage() {
             gap: "0.75rem",
           }}
         >
-          <div style={{ minWidth: 0 }}>
-            <h1 style={{ margin: 0, fontSize: "1.45rem" }}>সাহিত্য জগৎ</h1>
-            <p style={{ margin: "0.15rem 0 0", color: "#94a3b8", fontSize: "0.78rem" }}>
-              বাংলা সাহিত্য ও বহু-লেখক প্রকাশনা প্ল্যাটফর্ম
-            </p>
+          <div style={{ display: "flex", alignItems: "center", gap: "0.7rem", minWidth: 0 }}>
+            <img
+              src="/logo.svg"
+              alt="সাহিত্য জগৎ লোগো"
+              width={44}
+              height={44}
+              style={{
+                borderRadius: "12px",
+                flexShrink: 0,
+                border: "1px solid rgba(56, 189, 248, 0.45)",
+              }}
+            />
+            <div style={{ minWidth: 0 }}>
+              <h1 style={{ margin: 0, fontSize: "1.45rem" }}>সাহিত্য জগৎ</h1>
+              <p style={{ margin: "0.15rem 0 0", color: "#94a3b8", fontSize: "0.78rem" }}>
+                বাংলা সাহিত্য ও বহু-লেখক প্রকাশনা প্ল্যাটফর্ম
+              </p>
+            </div>
           </div>
 
           <div style={{ display: "flex", gap: "0.5rem", alignItems: "center", flexShrink: 0 }}>
