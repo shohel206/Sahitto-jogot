@@ -36,21 +36,28 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Setup Node.js
-        uses: actions/setup-node@v5
+        uses: actions/setup-node@v4
         with:
-          node-version: "22"
+          node-version: "20"
 
       - name: Setup Java 17
-        uses: actions/setup-java@v5
+        uses: actions/setup-java@v4
         with:
           distribution: "temurin"
           java-version: "17"
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
-        with:
-          api-level: "34"
-          build-tools-version: "34.0.0"
+      - name: Prepare Android SDK
+        run: |
+          set -e
+          SDK_PATH="/usr/local/lib/android/sdk"
+          export ANDROID_HOME="$SDK_PATH"
+          export ANDROID_SDK_ROOT="$SDK_PATH"
+          export PATH="$SDK_PATH/cmdline-tools/latest/bin:$SDK_PATH/platform-tools:$PATH"
+          echo "ANDROID_HOME=$SDK_PATH" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_PATH" >> "$GITHUB_ENV"
+          echo "SDK_PATH=$SDK_PATH" >> "$GITHUB_ENV"
+          yes | sdkmanager --licenses >/dev/null 2>&1 || true
+          sdkmanager "platform-tools" "platforms;android-34" "build-tools;34.0.0"
 
       - name: Install Bubblewrap CLI
         run: npm install -g @bubblewrap/cli
@@ -60,7 +67,7 @@ jobs:
           set -e
           rm -rf "$HOME/.bubblewrap"
           mkdir -p "$HOME/.bubblewrap"
-          SDK_PATH="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          SDK_PATH="/usr/local/lib/android/sdk"
           JAVA_17_HOME="${JAVA_HOME_17_X64:-${JAVA_HOME:-/usr/lib/jvm/temurin-17-jdk-amd64}}"
           cat <<EOF > "$HOME/.bubblewrap/config.json"
           {
@@ -76,7 +83,6 @@ jobs:
           MANIFEST_URL: ${{ inputs.manifest_url }}
         run: |
           set -e
-          SDK_PATH="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
           mkdir -p android-twa
           cd android-twa
           cat <<EOF > twa-manifest.json
@@ -126,14 +132,15 @@ jobs:
           KEYSTORE_PASS: "sahitto123"
         run: |
           set -e
-          SDK_PATH="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
-          JAVA_17_HOME="${JAVA_HOME_17_X64:-${JAVA_HOME:-/usr/lib/jvm/temurin-17-jdk-amd64}}"
-          export JAVA_HOME="${JAVA_17_HOME}"
+          SDK_PATH="/usr/local/lib/android/sdk"
+          export ANDROID_HOME="$SDK_PATH"
+          export ANDROID_SDK_ROOT="$SDK_PATH"
+          export JAVA_HOME="${JAVA_HOME_17_X64:-${JAVA_HOME:-/usr/lib/jvm/temurin-17-jdk-amd64}}"
           cd android-twa
           if [ ! -f "./android.keystore" ]; then
             keytool -genkeypair -v -keystore ./android.keystore -alias android -keyalg RSA -keysize 2048 -validity 10000 -storepass "${KEYSTORE_PASS}" -keypass "${KEYSTORE_PASS}" -dname "CN=Sahitto Jogot, OU=App, O=Sahitto Jogot, L=Dhaka, ST=Dhaka, C=BD"
           fi
-          printf "%s\n%s\n" "${KEYSTORE_PASS}" "${KEYSTORE_PASS}" | bubblewrap build --skipPwaValidation --androidSdkPath="${SDK_PATH}"
+          printf "%s\n%s\n" "${KEYSTORE_PASS}" "${KEYSTORE_PASS}" | bubblewrap build --skipPwaValidation
           mkdir -p ../dist-apk
           find . -name "*.apk" -exec cp {} ../dist-apk/ \;
 
