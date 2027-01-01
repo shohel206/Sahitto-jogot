@@ -49,6 +49,18 @@ jobs:
       - name: Install Bubblewrap CLI
         run: npm install -g @bubblewrap/cli
 
+      - name: Configure Bubblewrap SDK & JDK
+        run: |
+          set -e
+          mkdir -p "$HOME/.bubblewrap"
+          JAVA_17_HOME="${JAVA_HOME_17_X64:-${JAVA_HOME:-/usr/lib/jvm/temurin-17-jdk-amd64}}"
+          cat <<EOF > "$HOME/.bubblewrap/config.json"
+          {
+            "jdkPath": "${JAVA_17_HOME}",
+            "androidSdkPath": "/usr/local/lib/android/sdk"
+          }
+          EOF
+
       - name: Initialize TWA project
         env:
           APP_NAME: ${{ inputs.app_name || 'Sahitto Jogot' }}
@@ -109,11 +121,15 @@ jobs:
           set -e
           export ANDROID_HOME="/usr/local/lib/android/sdk"
           export ANDROID_SDK_ROOT="$ANDROID_HOME"
+          export JAVA_HOME="${JAVA_HOME_17_X64:-${JAVA_HOME:-/usr/lib/jvm/temurin-17-jdk-amd64}}"
           cd android-twa
           if [ ! -f "./android.keystore" ]; then
             keytool -genkeypair -v -keystore ./android.keystore -alias android -keyalg RSA -keysize 2048 -validity 10000 -storepass "${KEYSTORE_PASS}" -keypass "${KEYSTORE_PASS}" -dname "CN=Sahitto Jogot, OU=App, O=Sahitto Jogot, L=Dhaka, ST=Dhaka, C=BD"
           fi
-          printf "%s\n%s\n" "${KEYSTORE_PASS}" "${KEYSTORE_PASS}" | bubblewrap build --skipPwaValidation
+          bubblewrap build --skipPwaValidation <<EOF
+${KEYSTORE_PASS}
+${KEYSTORE_PASS}
+EOF
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
