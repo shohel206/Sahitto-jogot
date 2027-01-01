@@ -101,6 +101,10 @@ export default function BookDetailPage() {
   const [isFollowing, setIsFollowing] = useState<boolean>(false);
   const [followLoading, setFollowLoading] = useState<boolean>(false);
 
+  // বুকমার্ক / প্রিয় লেখা সংরক্ষণ
+  const [isBookmarked, setIsBookmarked] = useState<boolean>(false);
+  const [bookmarkLoading, setBookmarkLoading] = useState<boolean>(false);
+
   // অডিও প্লেয়ার (TTS)
   const [selectedVoice, setSelectedVoice] = useState<string>(VOICE_OPTIONS[0].id);
   const [isSpeaking, setIsSpeaking] = useState<boolean>(false);
@@ -165,6 +169,14 @@ export default function BookDetailPage() {
             },
             { onConflict: "user_id,book_id" }
           );
+
+          const { data: bm } = await supabase
+            .from("bookmarks")
+            .select("id")
+            .eq("user_id", me.id)
+            .eq("book_id", loadedBook.id)
+            .maybeSingle();
+          setIsBookmarked(Boolean(bm));
         }
 
         if (loadedBook.user_id) {
@@ -230,6 +242,34 @@ export default function BookDetailPage() {
       }
     } finally {
       setFollowLoading(false);
+    }
+  }
+
+  async function handleToggleBookmark() {
+    if (!userId) {
+      router.push("/auth");
+      return;
+    }
+    if (!book || bookmarkLoading) return;
+
+    setBookmarkLoading(true);
+    try {
+      if (isBookmarked) {
+        await supabase
+          .from("bookmarks")
+          .delete()
+          .eq("user_id", userId)
+          .eq("book_id", book.id);
+        setIsBookmarked(false);
+      } else {
+        await supabase.from("bookmarks").insert({
+          user_id: userId,
+          book_id: book.id,
+        });
+        setIsBookmarked(true);
+      }
+    } finally {
+      setBookmarkLoading(false);
     }
   }
 
@@ -569,6 +609,28 @@ export default function BookDetailPage() {
                   }}
                 >
                   {audioLoading ? "লোড হচ্ছে..." : isSpeaking ? "⏹ থামান" : "🔊 শুনুন"}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleToggleBookmark}
+                  disabled={bookmarkLoading}
+                  style={{
+                    padding: "0.4rem 0.85rem",
+                    borderRadius: "8px",
+                    border: `1px solid ${isBookmarked ? "#22c55e" : activeTheme.border}`,
+                    background: isBookmarked ? "rgba(34, 197, 94, 0.15)" : activeTheme.card,
+                    color: isBookmarked ? "#22c55e" : activeTheme.text,
+                    fontWeight: 700,
+                    cursor: "pointer",
+                    fontSize: "0.85rem",
+                  }}
+                >
+                  {bookmarkLoading
+                    ? "..."
+                    : isBookmarked
+                    ? "✓ সংরক্ষিত"
+                    : "🔖 সংরক্ষণ করুন"}
                 </button>
               </div>
 
