@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
+import BottomNav from "@/components/BottomNav";
 
 interface MyBook {
   id: string;
@@ -26,9 +27,11 @@ export default function ProfilePage() {
   const [email, setEmail] = useState<string>("");
   const [fullName, setFullName] = useState<string>("");
   const [bio, setBio] = useState<string>("");
+  const [role, setRole] = useState<string>("user");
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
   const [avatarFile, setAvatarFile] = useState<File | null>(null);
   const [showAvatarModal, setShowAvatarModal] = useState<boolean>(false);
+  const [showEditForm, setShowEditForm] = useState<boolean>(false);
   const [myBooks, setMyBooks] = useState<MyBook[]>([]);
   const [bookmarkedBooks, setBookmarkedBooks] = useState<MyBook[]>([]);
   const [historyBooks, setHistoryBooks] = useState<MyBook[]>([]);
@@ -61,6 +64,13 @@ export default function ProfilePage() {
       setFullName(String(meta.full_name || meta.name || meta.username || ""));
       setBio(String(meta.bio || ""));
       setAvatarUrl(meta.avatar_url ? String(meta.avatar_url) : null);
+
+      const { data: prof } = await supabase
+        .from("profiles")
+        .select("role")
+        .eq("id", user.id)
+        .maybeSingle();
+      setRole(String(prof?.role || "user"));
 
       const { data: booksData } = await supabase
         .from("books")
@@ -145,7 +155,6 @@ export default function ProfilePage() {
       const uniqueIds = Array.from(new Set(targetIds));
       const peopleMap = new Map<string, FollowPerson>();
 
-      // ১. profiles টেবিল থেকে full_name, display_name ও avatar_url আনা
       const { data: profs } = await supabase
         .from("profiles")
         .select("id, full_name, display_name, avatar_url")
@@ -168,8 +177,9 @@ export default function ProfilePage() {
         }
       }
 
-      // ২. যদি কারো প্রোফাইল টেবিলে নাম না থাকে, তবে books টেবিল থেকে author_name নেওয়া
-      const missingIds = uniqueIds.filter((id) => !peopleMap.has(id) || peopleMap.get(id)?.name === "পাঠক/লেখক");
+      const missingIds = uniqueIds.filter(
+        (id) => !peopleMap.has(id) || peopleMap.get(id)?.name === "পাঠক/লেখক"
+      );
       if (missingIds.length > 0) {
         const { data: bAuthors } = await supabase
           .from("books")
@@ -188,7 +198,6 @@ export default function ProfilePage() {
         }
       }
 
-      // ৩. তাও না পেলে comments টেবিল থেকে author_name নেওয়া
       const missingCommentIds = uniqueIds.filter(
         (id) => !peopleMap.has(id) || peopleMap.get(id)?.name === "পাঠক/লেখক"
       );
@@ -261,7 +270,6 @@ export default function ProfilePage() {
       });
       if (updateError) throw updateError;
 
-      // পাবলিক profiles টেবিলেও ছবি ও নাম (display_name ও full_name) সেভ করা
       await supabase.from("profiles").upsert({
         id: userId,
         display_name: fullName.trim() || "পাঠক/লেখক",
@@ -288,253 +296,315 @@ export default function ProfilePage() {
     }
   }
 
-  return (
-    <main style={{ minHeight: "100vh", background: "#0f172a", color: "#f8fafc", padding: "1.5rem" }}>
-      <div style={{ maxWidth: "780px", margin: "0 auto" }}>
-        <Link href="/" style={{ color: "#38bdf8", textDecoration: "none", fontSize: "0.9rem" }}>
-          ← হোমে ফিরুন
-        </Link>
+  const totalLikes = myBooks.reduce((sum, b) => sum + Number(b.likes_count || 0), 0);
 
-        <h1 style={{ margin: "0.5rem 0 1.25rem", fontSize: "1.5rem" }}>আমার প্রোফাইল</h1>
+  return (
+    <main
+      style={{
+        minHeight: "100vh",
+        background: "#0f172a",
+        color: "#f8fafc",
+        padding: "1.25rem",
+        paddingBottom: "5.5rem",
+      }}
+    >
+      <div style={{ maxWidth: "780px", margin: "0 auto" }}>
+        <header
+          style={{
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+            marginBottom: "1.25rem",
+          }}
+        >
+          <Link href="/" style={{ color: "#38bdf8", textDecoration: "none", fontSize: "0.92rem", fontWeight: 600 }}>
+            ← হোমে ফিরুন
+          </Link>
+          <span
+            style={{
+              padding: "0.28rem 0.75rem",
+              borderRadius: "999px",
+              background: "rgba(234, 179, 8, 0.14)",
+              border: "1px solid #eab308",
+              color: "#fde047",
+              fontSize: "0.78rem",
+              fontWeight: 700,
+            }}
+          >
+            {role === "admin" ? "🛡️ অ্যাডমিন" : role === "moderator" ? "🛡️ মডারেটর" : "✍️ লেখক/পাঠক"}
+          </span>
+        </header>
 
         {loading ? (
           <p style={{ color: "#94a3b8" }}>লোড হচ্ছে...</p>
         ) : (
           <>
-            <form
-              onSubmit={handleSaveProfile}
+            {/* বইটই স্টাইল হিরো প্রোফাইল কার্ড */}
+            <section
               style={{
                 background: "#1e293b",
                 border: "1px solid #334155",
-                borderRadius: "12px",
+                borderRadius: "16px",
                 padding: "1.5rem",
-                display: "grid",
-                gap: "1rem",
+                textAlign: "center",
+                marginBottom: "1rem",
               }}
             >
-              <div style={{ display: "flex", gap: "1rem", alignItems: "center", flexWrap: "wrap" }}>
+              <div style={{ display: "flex", flexDirection: "column", alignItems: "center" }}>
                 {avatarUrl ? (
                   <img
                     src={avatarUrl}
                     alt={fullName || "Avatar"}
                     onClick={() => setShowAvatarModal(true)}
                     style={{
-                      width: "76px",
-                      height: "76px",
+                      width: "92px",
+                      height: "92px",
                       borderRadius: "999px",
                       objectFit: "cover",
-                      border: "2px solid #38bdf8",
+                      border: "3px solid #38bdf8",
                       cursor: "pointer",
+                      boxShadow: "0 8px 24px rgba(56, 189, 248, 0.25)",
                     }}
                   />
                 ) : (
                   <div
                     style={{
-                      width: "76px",
-                      height: "76px",
+                      width: "92px",
+                      height: "92px",
                       borderRadius: "999px",
-                      background: "#0f172a",
-                      border: "2px solid #475569",
+                      background: "linear-gradient(135deg, #0284c7, #6366f1)",
+                      border: "3px solid #38bdf8",
                       display: "flex",
                       alignItems: "center",
                       justifyContent: "center",
-                      fontSize: "1.6rem",
-                      color: "#38bdf8",
+                      fontSize: "2.2rem",
+                      fontWeight: 800,
+                      color: "#fff",
                     }}
                   >
                     {(fullName || email || "স").charAt(0)}
                   </div>
                 )}
-                <div>
-                  <div style={{ fontWeight: 700, fontSize: "1.1rem" }}>{fullName || "নামহীন"}</div>
-                  <div style={{ color: "#94a3b8", fontSize: "0.88rem" }}>{email}</div>
+
+                <h1 style={{ margin: "0.75rem 0 0.2rem", fontSize: "1.35rem" }}>
+                  {fullName || "নামহীন"}
+                </h1>
+                <div style={{ color: "#94a3b8", fontSize: "0.85rem" }}>{email}</div>
+                {bio && (
+                  <p style={{ margin: "0.5rem 0 0", color: "#cbd5e1", fontSize: "0.88rem", maxWidth: "480px" }}>
+                    {bio}
+                  </p>
+                )}
+
+                <div style={{ display: "flex", gap: "0.6rem", flexWrap: "wrap", justifyContent: "center", marginTop: "0.9rem" }}>
+                  <button
+                    type="button"
+                    onClick={() => setShowEditForm((v) => !v)}
+                    style={{
+                      padding: "0.45rem 1.1rem",
+                      borderRadius: "999px",
+                      border: "1px solid #38bdf8",
+                      background: showEditForm ? "#38bdf8" : "rgba(56,189,248,0.12)",
+                      color: showEditForm ? "#0f172a" : "#38bdf8",
+                      fontWeight: 700,
+                      fontSize: "0.85rem",
+                      cursor: "pointer",
+                    }}
+                  >
+                    {showEditForm ? "✕ এডিট বন্ধ করুন" : "✏️ প্রোফাইল সম্পাদনা"}
+                  </button>
                   {avatarUrl && (
                     <button
                       type="button"
                       onClick={() => setShowAvatarModal(true)}
                       style={{
-                        marginTop: "0.35rem",
-                        background: "none",
-                        border: "none",
-                        padding: 0,
-                        color: "#38bdf8",
-                        fontSize: "0.8rem",
+                        padding: "0.45rem 0.9rem",
+                        borderRadius: "999px",
+                        border: "1px solid #475569",
+                        background: "#0f172a",
+                        color: "#cbd5e1",
+                        fontSize: "0.82rem",
                         cursor: "pointer",
-                        textDecoration: "underline",
                       }}
                     >
-                      🔍 ছবি বড়ো করে দেখুন
+                      🔍 ছবি বড়ো করুন
                     </button>
                   )}
                 </div>
               </div>
 
-              <div style={{ display: "flex", flexWrap: "wrap", gap: "0.45rem" }}>
+              {/* লাইভ পরিসংখ্যান বার */}
+              <div
+                style={{
+                  display: "grid",
+                  gridTemplateColumns: "repeat(4, 1fr)",
+                  gap: "0.5rem",
+                  marginTop: "1.25rem",
+                  paddingTop: "1rem",
+                  borderTop: "1px solid #334155",
+                }}
+              >
+                <div>
+                  <div style={{ fontSize: "1.15rem", fontWeight: 800, color: "#38bdf8" }}>{myBooks.length}</div>
+                  <div style={{ fontSize: "0.75rem", color: "#94a3b8" }}>লেখা</div>
+                </div>
+                <div>
+                  <div style={{ fontSize: "1.15rem", fontWeight: 800, color: "#f87171" }}>{totalLikes}</div>
+                  <div style={{ fontSize: "0.75rem", color: "#94a3b8" }}>লাইক</div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => openFollowList("followers")}
+                  style={{ background: "none", border: "none", color: "inherit", cursor: "pointer", padding: 0 }}
+                >
+                  <div style={{ fontSize: "1.15rem", fontWeight: 800, color: "#86efac" }}>{followersCount}</div>
+                  <div style={{ fontSize: "0.75rem", color: "#94a3b8" }}>ফলোয়ার</div>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => openFollowList("following")}
+                  style={{ background: "none", border: "none", color: "inherit", cursor: "pointer", padding: 0 }}
+                >
+                  <div style={{ fontSize: "1.15rem", fontWeight: 800, color: "#fcd34d" }}>{followingCount}</div>
+                  <div style={{ fontSize: "0.75rem", color: "#94a3b8" }}>ফলোয়িং</div>
+                </button>
+              </div>
+
+              {/* ব্যাজ ও দ্রুত লিংক */}
+              <div style={{ display: "flex", flexWrap: "wrap", gap: "0.45rem", justifyContent: "center", marginTop: "1rem" }}>
                 {myBooks.length >= 1 && (
-                  <span
-                    style={{
-                      padding: "0.25rem 0.65rem",
-                      borderRadius: "999px",
-                      background: "#0f172a",
-                      border: "1px solid #22c55e",
-                      color: "#86efac",
-                      fontSize: "0.78rem",
-                    }}
-                  >
+                  <span style={{ padding: "0.25rem 0.65rem", borderRadius: "999px", background: "#0f172a", border: "1px solid #22c55e", color: "#86efac", fontSize: "0.78rem" }}>
                     🏅 প্রথম লেখক
                   </span>
                 )}
                 {historyBooks.length >= 3 && (
-                  <span
-                    style={{
-                      padding: "0.25rem 0.65rem",
-                      borderRadius: "999px",
-                      background: "#0f172a",
-                      border: "1px solid #38bdf8",
-                      color: "#38bdf8",
-                      fontSize: "0.78rem",
-                    }}
-                  >
+                  <span style={{ padding: "0.25rem 0.65rem", borderRadius: "999px", background: "#0f172a", border: "1px solid #38bdf8", color: "#38bdf8", fontSize: "0.78rem" }}>
                     📚 নিয়মিত পাঠক
                   </span>
                 )}
-                <button
-                  type="button"
-                  onClick={() => openFollowList("following")}
-                  style={{
-                    padding: "0.25rem 0.65rem",
-                    borderRadius: "999px",
-                    background: "#0f172a",
-                    border: "1px solid #475569",
-                    color: "#cbd5e1",
-                    fontSize: "0.78rem",
-                    cursor: "pointer",
-                  }}
-                >
-                  👥 ফলোয়িং: {followingCount}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => openFollowList("followers")}
-                  style={{
-                    padding: "0.25rem 0.65rem",
-                    borderRadius: "999px",
-                    background: "#0f172a",
-                    border: "1px solid #38bdf8",
-                    color: "#38bdf8",
-                    fontSize: "0.78rem",
-                    cursor: "pointer",
-                  }}
-                >
-                  ⭐ ফলোয়ার: {followersCount}
-                </button>
                 <Link
                   href="/moderation"
-                  style={{
-                    padding: "0.25rem 0.65rem",
-                    borderRadius: "999px",
-                    background: "#0f172a",
-                    border: "1px solid #f59e0b",
-                    color: "#f59e0b",
-                    fontSize: "0.78rem",
-                    textDecoration: "none",
-                  }}
+                  style={{ padding: "0.25rem 0.65rem", borderRadius: "999px", background: "#0f172a", border: "1px solid #f59e0b", color: "#f59e0b", fontSize: "0.78rem", textDecoration: "none" }}
                 >
                   🛡️ মডারেশন
                 </Link>
+                {(role === "admin" || role === "moderator") && (
+                  <Link
+                    href="/admin"
+                    style={{ padding: "0.25rem 0.65rem", borderRadius: "999px", background: "rgba(234,179,8,0.14)", border: "1px solid #eab308", color: "#fde047", fontSize: "0.78rem", textDecoration: "none", fontWeight: 700 }}
+                  >
+                    🛡️ অ্যাডমিন প্যানেল
+                  </Link>
+                )}
               </div>
+            </section>
 
-              <label style={{ display: "grid", gap: "0.35rem", fontSize: "0.9rem" }}>
-                প্রোফাইল ছবি
-                <input
-                  type="file"
-                  accept="image/*"
-                  onChange={(e) => setAvatarFile(e.target.files?.[0] ?? null)}
-                  style={{ color: "#cbd5e1" }}
-                />
-              </label>
-
-              <label style={{ display: "grid", gap: "0.35rem", fontSize: "0.9rem" }}>
-                প্রদর্শিত নাম
-                <input
-                  type="text"
-                  value={fullName}
-                  onChange={(e) => setFullName(e.target.value)}
-                  style={{
-                    padding: "0.65rem 0.85rem",
-                    borderRadius: "8px",
-                    border: "1px solid #475569",
-                    background: "#0f172a",
-                    color: "#f8fafc",
-                  }}
-                />
-              </label>
-
-              <label style={{ display: "grid", gap: "0.35rem", fontSize: "0.9rem" }}>
-                বায়ো
-                <textarea
-                  rows={3}
-                  value={bio}
-                  onChange={(e) => setBio(e.target.value)}
-                  placeholder="নিজের সম্পর্কে সংক্ষেপে লিখুন..."
-                  style={{
-                    padding: "0.65rem 0.85rem",
-                    borderRadius: "8px",
-                    border: "1px solid #475569",
-                    background: "#0f172a",
-                    color: "#f8fafc",
-                  }}
-                />
-              </label>
-
-              <label style={{ display: "grid", gap: "0.35rem", fontSize: "0.9rem" }}>
-                নতুন পাসওয়ার্ড (পরিবর্তন করতে চাইলে)
-                <input
-                  type="password"
-                  value={newPassword}
-                  onChange={(e) => setNewPassword(e.target.value)}
-                  placeholder="কমপক্ষে ৬ অক্ষর"
-                  style={{
-                    padding: "0.65rem 0.85rem",
-                    borderRadius: "8px",
-                    border: "1px solid #475569",
-                    background: "#0f172a",
-                    color: "#f8fafc",
-                  }}
-                />
-              </label>
-
-              {error && <p style={{ margin: 0, color: "#fca5a5" }}>{error}</p>}
-              {message && <p style={{ margin: 0, color: "#86efac" }}>{message}</p>}
-
-              <button
-                type="submit"
-                disabled={saving}
+            {/* প্রোফাইল এডিট ফর্ম (টগল) */}
+            {showEditForm && (
+              <form
+                onSubmit={handleSaveProfile}
                 style={{
-                  padding: "0.75rem",
-                  borderRadius: "8px",
-                  border: "none",
-                  background: "#38bdf8",
-                  color: "#0f172a",
-                  fontWeight: 700,
-                  cursor: "pointer",
+                  background: "#1e293b",
+                  border: "1px solid #334155",
+                  borderRadius: "14px",
+                  padding: "1.25rem",
+                  display: "grid",
+                  gap: "1rem",
+                  marginBottom: "1.25rem",
                 }}
               >
-                {saving ? "সেভ হচ্ছে..." : "প্রোফাইল সেভ করুন"}
-              </button>
-            </form>
+                <label style={{ display: "grid", gap: "0.35rem", fontSize: "0.9rem" }}>
+                  প্রোফাইল ছবি
+                  <input
+                    type="file"
+                    accept="image/*"
+                    onChange={(e) => setAvatarFile(e.target.files?.[0] ?? null)}
+                    style={{ color: "#cbd5e1" }}
+                  />
+                </label>
+
+                <label style={{ display: "grid", gap: "0.35rem", fontSize: "0.9rem" }}>
+                  প্রদর্শিত নাম
+                  <input
+                    type="text"
+                    value={fullName}
+                    onChange={(e) => setFullName(e.target.value)}
+                    style={{
+                      padding: "0.65rem 0.85rem",
+                      borderRadius: "8px",
+                      border: "1px solid #475569",
+                      background: "#0f172a",
+                      color: "#f8fafc",
+                    }}
+                  />
+                </label>
+
+                <label style={{ display: "grid", gap: "0.35rem", fontSize: "0.9rem" }}>
+                  বায়ো
+                  <textarea
+                    rows={3}
+                    value={bio}
+                    onChange={(e) => setBio(e.target.value)}
+                    placeholder="নিজের সম্পর্কে সংক্ষেপে লিখুন..."
+                    style={{
+                      padding: "0.65rem 0.85rem",
+                      borderRadius: "8px",
+                      border: "1px solid #475569",
+                      background: "#0f172a",
+                      color: "#f8fafc",
+                    }}
+                  />
+                </label>
+
+                <label style={{ display: "grid", gap: "0.35rem", fontSize: "0.9rem" }}>
+                  নতুন পাসওয়ার্ড (পরিবর্তন করতে চাইলে)
+                  <input
+                    type="password"
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                    placeholder="কমপক্ষে ৬ অক্ষর"
+                    style={{
+                      padding: "0.65rem 0.85rem",
+                      borderRadius: "8px",
+                      border: "1px solid #475569",
+                      background: "#0f172a",
+                      color: "#f8fafc",
+                    }}
+                  />
+                </label>
+
+                {error && <p style={{ margin: 0, color: "#fca5a5" }}>{error}</p>}
+                {message && <p style={{ margin: 0, color: "#86efac" }}>{message}</p>}
+
+                <button
+                  type="submit"
+                  disabled={saving}
+                  style={{
+                    padding: "0.75rem",
+                    borderRadius: "8px",
+                    border: "none",
+                    background: "#38bdf8",
+                    color: "#0f172a",
+                    fontWeight: 700,
+                    cursor: "pointer",
+                  }}
+                >
+                  {saving ? "সেভ হচ্ছে..." : "প্রোফাইল সেভ করুন"}
+                </button>
+              </form>
+            )}
 
             <section
               style={{
-                marginTop: "1.5rem",
+                marginTop: "1rem",
                 background: "#1e293b",
                 border: "1px solid #334155",
                 borderRadius: "12px",
-                padding: "1.5rem",
+                padding: "1.25rem",
               }}
             >
-              <h2 style={{ margin: "0 0 1rem", fontSize: "1.2rem" }}>
-                আমার লেখাগুলো ({myBooks.length})
+              <h2 style={{ margin: "0 0 1rem", fontSize: "1.15rem" }}>
+                📚 আমার লেখাগুলো ({myBooks.length})
               </h2>
               {myBooks.length === 0 ? (
                 <p style={{ color: "#94a3b8", margin: 0 }}>আপনি এখনো কোনো লেখা প্রকাশ করেননি।</p>
@@ -567,15 +637,15 @@ export default function ProfilePage() {
             {bookmarkedBooks.length > 0 && (
               <section
                 style={{
-                  marginTop: "1.5rem",
+                  marginTop: "1rem",
                   background: "#1e293b",
                   border: "1px solid #334155",
                   borderRadius: "12px",
-                  padding: "1.5rem",
+                  padding: "1.25rem",
                 }}
               >
-                <h2 style={{ margin: "0 0 1rem", fontSize: "1.2rem" }}>
-                  আমার প্রিয় লেখাগুলো ({bookmarkedBooks.length})
+                <h2 style={{ margin: "0 0 1rem", fontSize: "1.15rem" }}>
+                  🔖 আমার প্রিয় লেখাগুলো ({bookmarkedBooks.length})
                 </h2>
                 <div style={{ display: "grid", gap: "0.65rem" }}>
                   {bookmarkedBooks.map((book) => (
@@ -605,14 +675,14 @@ export default function ProfilePage() {
             {historyBooks.length > 0 && (
               <section
                 style={{
-                  marginTop: "1.5rem",
+                  marginTop: "1rem",
                   background: "#1e293b",
                   border: "1px solid #334155",
                   borderRadius: "12px",
-                  padding: "1.5rem",
+                  padding: "1.25rem",
                 }}
               >
-                <h2 style={{ margin: "0 0 1rem", fontSize: "1.2rem" }}>
+                <h2 style={{ margin: "0 0 1rem", fontSize: "1.15rem" }}>
                   🕒 সম্প্রতি পঠিত ({historyBooks.length})
                 </h2>
                 <div style={{ display: "grid", gap: "0.65rem" }}>
@@ -643,7 +713,7 @@ export default function ProfilePage() {
         )}
       </div>
 
-      {/* ফলোয়ার / ফলোয়িং তালিকা দেখার পপ-আপ (Modal) */}
+      {/* ফলোয়ার / ফলোয়িং তালিকা দেখার পপ-আপ */}
       {showFollowModal && (
         <div
           onClick={() => setShowFollowModal(null)}
@@ -671,29 +741,14 @@ export default function ProfilePage() {
               padding: "1.25rem",
             }}
           >
-            <div
-              style={{
-                display: "flex",
-                justifyContent: "space-between",
-                alignItems: "center",
-                marginBottom: "1rem",
-              }}
-            >
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "1rem" }}>
               <h3 style={{ margin: 0, fontSize: "1.1rem" }}>
-                {showFollowModal === "followers"
-                  ? `⭐ ফলোয়ার (${followersCount})`
-                  : `👥 ফলোয়িং (${followingCount})`}
+                {showFollowModal === "followers" ? `⭐ ফলোয়ার (${followersCount})` : `👥 ফলোয়িং (${followingCount})`}
               </h3>
               <button
                 type="button"
                 onClick={() => setShowFollowModal(null)}
-                style={{
-                  background: "none",
-                  border: "none",
-                  color: "#94a3b8",
-                  fontSize: "1.2rem",
-                  cursor: "pointer",
-                }}
+                style={{ background: "none", border: "none", color: "#94a3b8", fontSize: "1.2rem", cursor: "pointer" }}
               >
                 ✕
               </button>
@@ -703,9 +758,7 @@ export default function ProfilePage() {
               <p style={{ color: "#94a3b8", margin: 0 }}>তালিকা লোড হচ্ছে...</p>
             ) : followList.length === 0 ? (
               <p style={{ color: "#94a3b8", margin: 0 }}>
-                {showFollowModal === "followers"
-                  ? "এখনো কোনো ফলোয়ার নেই।"
-                  : "আপনি এখনো কাউকে ফলো করেননি।"}
+                {showFollowModal === "followers" ? "এখনো কোনো ফলোয়ার নেই।" : "আপনি এখনো কাউকে ফলো করেননি।"}
               </p>
             ) : (
               <div style={{ display: "grid", gap: "0.65rem" }}>
@@ -730,13 +783,7 @@ export default function ProfilePage() {
                       <img
                         src={person.avatar_url}
                         alt={person.name}
-                        style={{
-                          width: "38px",
-                          height: "38px",
-                          borderRadius: "999px",
-                          objectFit: "cover",
-                          border: "1px solid #38bdf8",
-                        }}
+                        style={{ width: "38px", height: "38px", borderRadius: "999px", objectFit: "cover", border: "1px solid #38bdf8" }}
                       />
                     ) : (
                       <div
@@ -765,7 +812,7 @@ export default function ProfilePage() {
         </div>
       )}
 
-      {/* প্রোফাইল ছবি বড়ো করে দেখার পপ-আপ (Lightbox Modal) */}
+      {/* প্রোফাইল ছবি বড়ো করে দেখার পপ-আপ */}
       {showAvatarModal && avatarUrl && (
         <div
           onClick={() => setShowAvatarModal(false)}
@@ -804,17 +851,13 @@ export default function ProfilePage() {
             <img
               src={avatarUrl}
               alt="Profile Preview"
-              style={{
-                maxWidth: "90vw",
-                maxHeight: "85vh",
-                borderRadius: "12px",
-                objectFit: "contain",
-                boxShadow: "0 10px 30px rgba(0,0,0,0.5)",
-              }}
+              style={{ maxWidth: "90vw", maxHeight: "85vh", borderRadius: "12px", objectFit: "contain", boxShadow: "0 10px 30px rgba(0,0,0,0.5)" }}
             />
           </div>
         </div>
       )}
+
+      <BottomNav />
     </main>
   );
 }
