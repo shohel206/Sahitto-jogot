@@ -63,9 +63,9 @@ jobs:
 
       - name: Initialize TWA project
         env:
-          APP_NAME: "${{ inputs.app_name || 'Sahitto Jogot' }}"
-          PACKAGE_NAME: "${{ inputs.package_name || 'app.vercel.sahitto_jogot.twa' }}"
-          MANIFEST_URL: "${{ inputs.manifest_url || 'https://sahitto-jogot.vercel.app/manifest.webmanifest' }}"
+          APP_NAME: ${{ inputs.app_name }}
+          PACKAGE_NAME: ${{ inputs.package_name }}
+          MANIFEST_URL: ${{ inputs.manifest_url }}
         run: |
           set -e
           export ANDROID_HOME="/usr/local/lib/android/sdk"
@@ -74,9 +74,9 @@ jobs:
           cd android-twa
           cat <<EOF > twa-manifest.json
           {
-            "packageId": "${PACKAGE_NAME}",
+            "packageId": "${PACKAGE_NAME:-app.vercel.sahitto_jogot.twa}",
             "host": "sahitto-jogot.vercel.app",
-            "name": "${APP_NAME}",
+            "name": "${APP_NAME:-Sahitto Jogot}",
             "launcherName": "সাহিত্য জগৎ",
             "display": "standalone",
             "orientation": "default",
@@ -100,7 +100,7 @@ jobs:
             "appVersionCode": 1,
             "shortcuts": [],
             "generatorApp": "bubblewrap-cli",
-            "webManifestUrl": "${MANIFEST_URL}",
+            "webManifestUrl": "${MANIFEST_URL:-https://sahitto-jogot.vercel.app/manifest.webmanifest}",
             "fallbackType": "customtabs",
             "features": {},
             "alphaDependencies": {
