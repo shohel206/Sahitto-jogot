@@ -38,8 +38,13 @@ jobs:
           distribution: "temurin"
           java-version: "17"
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
+      - name: Prepare Android SDK
+        run: |
+          set -e
+          export ANDROID_HOME="/usr/local/lib/android/sdk"
+          export ANDROID_SDK_ROOT="$ANDROID_HOME"
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"
+          yes | sdkmanager --licenses >/dev/null 2>&1 || true
 
       - name: Install Bubblewrap CLI
         run: npm install -g @bubblewrap/cli
@@ -51,7 +56,8 @@ jobs:
           MANIFEST_URL: ${{ inputs.manifest_url || 'https://sahitto-jogot.vercel.app/manifest.webmanifest' }}
         run: |
           set -e
-          export ANDROID_HOME="${ANDROID_SDK_ROOT:-$HOME/Android/Sdk}"
+          export ANDROID_HOME="/usr/local/lib/android/sdk"
+          export ANDROID_SDK_ROOT="$ANDROID_HOME"
           mkdir -p android-twa
           cd android-twa
           cat <<EOF > twa-manifest.json
@@ -101,7 +107,8 @@ jobs:
           KEYSTORE_PASS: "sahitto123"
         run: |
           set -e
-          export ANDROID_HOME="${ANDROID_SDK_ROOT:-$HOME/Android/Sdk}"
+          export ANDROID_HOME="/usr/local/lib/android/sdk"
+          export ANDROID_SDK_ROOT="$ANDROID_HOME"
           cd android-twa
           if [ ! -f "./android.keystore" ]; then
             keytool -genkeypair -v -keystore ./android.keystore -alias android -keyalg RSA -keysize 2048 -validity 10000 -storepass "${KEYSTORE_PASS}" -keypass "${KEYSTORE_PASS}" -dname "CN=Sahitto Jogot, OU=App, O=Sahitto Jogot, L=Dhaka, ST=Dhaka, C=BD"
