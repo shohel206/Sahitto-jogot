@@ -18,6 +18,14 @@ on:
         required: false
         default: "https://sahitto-jogot.vercel.app/manifest.webmanifest"
         type: string
+      version_tag:
+        description: "Release Tag (e.g. v1.0.0)"
+        required: false
+        default: "v1.0.0"
+        type: string
+
+permissions:
+  contents: write
 
 jobs:
   build:
@@ -130,9 +138,20 @@ jobs:
 ${KEYSTORE_PASS}
 ${KEYSTORE_PASS}
 EOF
+          mkdir -p ../dist-apk
+          find . -name "*.apk" -exec cp {} ../dist-apk/ \;
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: sahitto-jogot-apk
-          path: android-twa/**/*.apk
+          path: dist-apk/*.apk
+
+      - name: Publish APK to GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ inputs.version_tag }}
+          name: Sahitto Jogot ${{ inputs.version_tag }}
+          files: dist-apk/*.apk
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
