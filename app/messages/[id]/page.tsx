@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useEffect, useRef, useState } from "react";
@@ -368,4 +369,311 @@ export default function DirectChatPage() {
       }
 
       const pc = createPeerConnection(currentUserId, partnerId);
-      stream.getTracks().forEach((track) => pc.
+      stream.getTracks().forEach((track) => pc.addTrack(track, stream));
+
+      await pc.setRemoteDescription(new RTCSessionDescription(offer));
+            border: "1px solid #334155",
+            borderRadius: "14px",
+            padding: "0.9rem 1.15rem",
+            flexWrap: "wrap",
+          }}
+        >
+          <div style={{ display: "flex", alignItems: "center", gap: "0.85rem" }}>
+            {partnerAvatar ? (
+              <img
+                src={partnerAvatar}
+                alt={partnerName}
+                style={{
+                  width: "44px",
+                  height: "44px",
+                  borderRadius: "999px",
+                  objectFit: "cover",
+                  border: "2px solid #38bdf8",
+                }}
+              />
+            ) : (
+              <div
+                style={{
+                  width: "44px",
+                  height: "44px",
+                  borderRadius: "999px",
+                  background: "#0f172a",
+                  border: "2px solid #38bdf8",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  color: "#38bdf8",
+                  fontWeight: 700,
+                }}
+              >
+                {partnerName.charAt(0)}
+              </div>
+            )}
+            <div>
+              <div style={{ fontWeight: 700, fontSize: "1.05rem" }}>{partnerName}</div>
+              <div style={{ fontSize: "0.8rem", color: signalReady ? "#86efac" : "#94a3b8" }}>
+                {signalReady ? "সরাসরি বার্তা • কল প্রস্তুত" : "সরাসরি বার্তা • সংযোগ হচ্ছে..."}
+              </div>
+            </div>
+          </div>
+
+          <div style={{ display: "flex", gap: "0.5rem" }}>
+            <button
+              type="button"
+              onClick={() => startCall("audio")}
+              disabled={callStatus !== "idle" || !signalReady}
+              style={{
+                padding: "0.5rem 0.75rem",
+                borderRadius: "10px",
+                border: "1px solid #38bdf8",
+                background: "rgba(56, 189, 248, 0.12)",
+                color: "#38bdf8",
+                fontWeight: 700,
+                cursor: callStatus === "idle" && signalReady ? "pointer" : "not-allowed",
+                fontSize: "0.88rem",
+              }}
+            >
+              📞 কল
+            </button>
+            <button
+              type="button"
+              onClick={() => startCall("video")}
+              disabled={callStatus !== "idle" || !signalReady}
+              style={{
+                padding: "0.5rem 0.75rem",
+                borderRadius: "10px",
+                border: "1px solid #22c55e",
+                background: "rgba(34, 197, 94, 0.14)",
+                color: "#86efac",
+                fontWeight: 700,
+                cursor: callStatus === "idle" && signalReady ? "pointer" : "not-allowed",
+                fontSize: "0.88rem",
+              }}
+            >
+              📹 ভিডিও
+            </button>
+          </div>
+        </header>
+
+        {callStatus !== "idle" && (
+          <section
+            style={{
+              background: "#0b1120",
+              border: "1px solid #38bdf8",
+              borderRadius: "14px",
+              padding: "1rem",
+              display: "grid",
+              gap: "0.85rem",
+            }}
+          >
+            <div style={{ fontWeight: 700, color: "#38bdf8" }}>
+              {callType === "video" ? "📹 ভিডিও কল" : "📞 ভয়েস কল"} —{" "}
+              {callStatus === "calling"
+                ? "কল যাচ্ছে..."
+                : callStatus === "incoming"
+                ? `${partnerName} কল দিচ্ছেন...`
+                : "সংযুক্ত"}
+            </div>
+
+            {callType === "video" && (
+              <div
+                style={{
+                  display: "grid",
+                  gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
+                  gap: "0.65rem",
+                }}
+              >
+                <video
+                  ref={remoteVideoRef}
+                  autoPlay
+                  playsInline
+                  style={{
+                    width: "100%",
+                    height: "200px",
+                    objectFit: "cover",
+                    borderRadius: "10px",
+                    background: "#1e293b",
+                  }}
+                />
+                <video
+                  ref={localVideoRef}
+                  autoPlay
+                  playsInline
+                  muted
+                  style={{
+                    width: "100%",
+                    height: "200px",
+                    objectFit: "cover",
+                    borderRadius: "10px",
+                    background: "#1e293b",
+                  }}
+                />
+              </div>
+            )}
+
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "0.6rem" }}>
+              {callStatus === "incoming" && (
+                <button
+                  type="button"
+                  onClick={acceptIncomingCall}
+                  style={{
+                    padding: "0.55rem 1rem",
+                    borderRadius: "8px",
+                    border: "none",
+                    background: "#22c55e",
+                    color: "#052e16",
+                    fontWeight: 700,
+                    cursor: "pointer",
+                  }}
+                >
+                  ✅ রিসিভ করুন
+                </button>
+              )}
+
+              {callStatus !== "incoming" && (
+                <button
+                  type="button"
+                  onClick={toggleMute}
+                  style={{
+                    padding: "0.55rem 0.9rem",
+                    borderRadius: "8px",
+                    border: "1px solid #475569",
+                    background: "#1e293b",
+                    color: "#f8fafc",
+                    cursor: "pointer",
+                  }}
+                >
+                  {isMuted ? "🔇 আনমিউট" : "🎤 মিউট"}
+                </button>
+              )}
+
+              {callType === "video" && callStatus !== "incoming" && (
+                <button
+                  type="button"
+                  onClick={toggleCamera}
+                  style={{
+                    padding: "0.55rem 0.9rem",
+                    borderRadius: "8px",
+                    border: "1px solid #475569",
+                    background: "#1e293b",
+                    color: "#f8fafc",
+                    cursor: "pointer",
+                  }}
+                >
+                  {isCameraOff ? "📷 ক্যামেরা চালু" : "🚫 ক্যামেরা বন্ধ"}
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={() => cleanupCall(true)}
+                style={{
+                  padding: "0.55rem 1rem",
+                  borderRadius: "8px",
+                  border: "none",
+                  background: "#ef4444",
+                  color: "#fff",
+                  fontWeight: 700,
+                  cursor: "pointer",
+                }}
+              >
+                📴 কল কাটুন
+              </button>
+            </div>
+          </section>
+        )}
+
+        <section
+          style={{
+            background: "#1e293b",
+            border: "1px solid #334155",
+            borderRadius: "14px",
+            padding: "1rem",
+            height: "58vh",
+            overflowY: "auto",
+            display: "flex",
+            flexDirection: "column",
+            gap: "0.65rem",
+          }}
+        >
+          {loading ? (
+            <p style={{ color: "#94a3b8", margin: 0 }}>মেসেজ লোড হচ্ছে...</p>
+          ) : error ? (
+            <p style={{ color: "#fca5a5", margin: 0 }}>{error}</p>
+          ) : messages.length === 0 ? (
+            <p style={{ color: "#94a3b8", margin: 0 }}>
+              এখনো কোনো মেসেজ নেই। নিচে লিখে কথা শুরু করুন!
+            </p>
+          ) : (
+            messages.map((m) => {
+              const mine = m.sender_id === currentUserId;
+              return (
+                <div
+                  key={m.id}
+                  style={{
+                    alignSelf: mine ? "flex-end" : "flex-start",
+                    maxWidth: "78%",
+                    padding: "0.65rem 0.9rem",
+                    borderRadius: "12px",
+                    background: mine ? "#38bdf8" : "#0f172a",
+                    color: mine ? "#0f172a" : "#f8fafc",
+                    border: mine ? "none" : "1px solid #334155",
+                    fontSize: "0.94rem",
+                  }}
+                >
+                  <div style={{ whiteSpace: "pre-wrap" }}>{m.content}</div>
+                  <div
+                    style={{
+                      marginTop: "0.3rem",
+                      fontSize: "0.72rem",
+                      color: mine ? "#082f49" : "#94a3b8",
+                      display: "flex",
+                      justifyContent: "flex-end",
+                      gap: "0.35rem",
+                    }}
+                  >
+                    <span>{formatBanglaDateTime(m.created_at)}</span>
+                    {mine && <span>{m.read_at ? "• ✓✓ সিন" : "• ✓ পাঠানো"}</span>}
+                  </div>
+                </div>
+              );
+            })
+          )}
+          <div ref={bottomRef} />
+        </section>
+
+        <form onSubmit={handleSend} style={{ display: "flex", gap: "0.6rem" }}>
+          <input
+            type="text"
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            placeholder="মেসেজ লিখুন..."
+            style={{
+              flex: 1,
+              padding: "0.75rem 0.95rem",
+              borderRadius: "10px",
+              border: "1px solid #475569",
+              background: "#1e293b",
+              color: "#f8fafc",
+            }}
+          />
+          <button
+            type="submit"
+            disabled={sending || !draft.trim()}
+            style={{
+              padding: "0.75rem 1.25rem",
+              borderRadius: "10px",
+              border: "none",
+              background: "#38bdf8",
+              color: "#0f172a",
+              fontWeight: 700,
+              cursor: "pointer",
+            }}
+          >
+            {sending ? "..." : "পাঠান"}
+          </button>
+        </form>
+      </div>
+    </main>
+  );
+}
