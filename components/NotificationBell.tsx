@@ -103,19 +103,19 @@ export default function NotificationBell({ userId }: { userId: string | null }) 
       {open && (
         <div
           style={{
-            position: "absolute",
-            right: 0,
-            marginTop: "0.5rem",
-            width: "300px",
-            maxWidth: "88vw",
-            maxHeight: "380px",
+            position: "fixed",
+            top: "72px",
+            left: "50%",
+            transform: "translateX(-50%)",
+            width: "min(320px, calc(100vw - 24px))",
+            maxHeight: "65vh",
             overflowY: "auto",
             background: "#1e293b",
             border: "1px solid #475569",
             borderRadius: "12px",
             padding: "0.75rem",
-            zIndex: 9999,
-            boxShadow: "0 12px 28px rgba(0,0,0,0.45)",
+            zIndex: 99999,
+            boxShadow: "0 12px 28px rgba(0,0,0,0.55)",
           }}
         >
           <div
@@ -129,22 +129,38 @@ export default function NotificationBell({ userId }: { userId: string | null }) 
             }}
           >
             <strong style={{ fontSize: "0.92rem", color: "#f8fafc" }}>নোটিফিকেশন</strong>
-            {unreadCount > 0 && (
+            <div style={{ display: "flex", gap: "0.65rem", alignItems: "center" }}>
+              {unreadCount > 0 && (
+                <button
+                  type="button"
+                  onClick={markAllRead}
+                  style={{
+                    background: "none",
+                    border: "none",
+                    color: "#38bdf8",
+                    fontSize: "0.78rem",
+                    cursor: "pointer",
+                    fontWeight: 700,
+                  }}
+                >
+                  সব পঠিত
+                </button>
+              )}
               <button
                 type="button"
-                onClick={markAllRead}
+                onClick={() => setOpen(false)}
                 style={{
                   background: "none",
                   border: "none",
-                  color: "#38bdf8",
-                  fontSize: "0.78rem",
+                  color: "#94a3b8",
+                  fontSize: "0.95rem",
                   cursor: "pointer",
                   fontWeight: 700,
                 }}
               >
-                সব পঠিত
+                ✕
               </button>
-            )}
+            </div>
           </div>
 
           {loading ? (
