@@ -166,6 +166,7 @@ export default function DirectChatPage() {
     if (pcRef.current) {
       pcRef.current.onicecandidate = null;
       pcRef.current.ontrack = null;
+      pcRef.current.onconnectionstatechange = null;
       pcRef.current.close();
       pcRef.current = null;
     }
@@ -245,7 +246,7 @@ export default function DirectChatPage() {
       }
     };
 
-    pcRef.current.onconnectionstatechange = () => {
+    pc.onconnectionstatechange = () => {
       if (pc.connectionState === "connected") {
         stopRingtone();
         setCallStatus("connected");
@@ -305,7 +306,6 @@ export default function DirectChatPage() {
         },
       });
 
-      // অ্যাপ বন্ধ থাকলেও রিসিভারের ফোনে কল নোটিফিকেশন পাঠানো
       await fetch("/api/push/send", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -441,7 +441,6 @@ export default function DirectChatPage() {
           setMyName(String(metaName));
         }
 
-        // চ্যাট পার্টনারের নাম ও ছবি লোড
         let foundName = false;
         const { data: prof } = await supabase
           .from("profiles")
@@ -474,7 +473,6 @@ export default function DirectChatPage() {
           }
         }
 
-        // আগের মেসেজগুলো লোড
         const { data: msgs, error: msgError } = await supabase
           .from("messages")
           .select("id, sender_id, receiver_id, content, created_at, read_at")
@@ -490,7 +488,6 @@ export default function DirectChatPage() {
         const loadedMsgs = (msgs as ChatMessage[]) ?? [];
         setMessages(loadedMsgs);
 
-        // আমার কাছে আসা অপঠিত মেসেজগুলো সিন মার্ক করা
         const hasUnread = loadedMsgs.some((m) => m.receiver_id === me.id && !m.read_at);
         if (hasUnread) {
           await supabase
@@ -501,7 +498,6 @@ export default function DirectChatPage() {
             .is("read_at", null);
         }
 
-        // রিয়েলটাইম মেসেজ আপডেট
         channel = supabase
           .channel(`dm-${me.id}-${partnerId}`)
           .on(
@@ -538,7 +534,6 @@ export default function DirectChatPage() {
           )
           .subscribe();
 
-        // WebRTC কল সিগন্যালিং চ্যানেল
         const roomKey = [me.id, partnerId].sort().join("-");
         signalChannel = supabase
           .channel(`call-room-${roomKey}`, { config: { broadcast: { self: false } } })
