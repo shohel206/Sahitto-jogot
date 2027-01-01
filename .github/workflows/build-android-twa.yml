@@ -134,10 +134,7 @@ jobs:
           if [ ! -f "./android.keystore" ]; then
             keytool -genkeypair -v -keystore ./android.keystore -alias android -keyalg RSA -keysize 2048 -validity 10000 -storepass "${KEYSTORE_PASS}" -keypass "${KEYSTORE_PASS}" -dname "CN=Sahitto Jogot, OU=App, O=Sahitto Jogot, L=Dhaka, ST=Dhaka, C=BD"
           fi
-          bubblewrap build --skipPwaValidation <<EOF
-${KEYSTORE_PASS}
-${KEYSTORE_PASS}
-EOF
+          printf "%s\n%s\n" "${KEYSTORE_PASS}" "${KEYSTORE_PASS}" | bubblewrap build --skipPwaValidation
           mkdir -p ../dist-apk
           find . -name "*.apk" -exec cp {} ../dist-apk/ \;
 
