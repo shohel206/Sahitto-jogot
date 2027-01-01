@@ -33,6 +33,9 @@ interface ProfileRow {
 export default function AdminPanelPage() {
   const router = useRouter();
   const [role, setRole] = useState<string | null>(null);
+  const [debugEmail, setDebugEmail] = useState<string>("");
+  const [debugUserId, setDebugUserId] = useState<string>("");
+  const [debugError, setDebugError] = useState<string>("");
   const [loading, setLoading] = useState(true);
   const [reports, setReports] = useState<ReportRow[]>([]);
   const [books, setBooks] = useState<BookRow[]>([]);
@@ -49,11 +52,18 @@ export default function AdminPanelPage() {
         return;
       }
 
-      const { data: meProfile } = await supabase
+      setDebugEmail(user.email || "");
+      setDebugUserId(user.id);
+
+      const { data: meProfile, error: meError } = await supabase
         .from("profiles")
         .select("role")
         .eq("id", user.id)
         .maybeSingle();
+
+      if (meError) {
+        setDebugError(meError.message);
+      }
 
       const myRole = String(meProfile?.role || "user");
       setRole(myRole);
@@ -141,6 +151,23 @@ export default function AdminPanelPage() {
         >
           <h1 style={{ marginTop: 0 }}>অ্যাক্সেস অনুমোদিত নয়</h1>
           <p style={{ color: "#cbd5e1" }}>এই প্যানেলটি শুধু অ্যাডমিন ও মডারেটরদের জন্য।</p>
+          <div
+            style={{
+              margin: "1rem 0",
+              padding: "0.75rem",
+              borderRadius: "8px",
+              background: "#0f172a",
+              fontSize: "0.85rem",
+              color: "#94a3b8",
+              display: "grid",
+              gap: "0.25rem",
+            }}
+          >
+            <div>ইমেইল: {debugEmail || "পাওয়া যায়নি"}</div>
+            <div>User ID: {debugUserId || "পাওয়া যায়নি"}</div>
+            <div>প্রাপ্ত রোল: {role || "user"}</div>
+            {debugError && <div style={{ color: "#fca5a5" }}>এরর: {debugError}</div>}
+          </div>
           <Link href="/" style={{ color: "#38bdf8" }}>
             ← হোমে ফিরুন
           </Link>
