@@ -5,7 +5,6 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { supabase } from "@/lib/supabase";
 import InstallButton from "@/InstallButton";
-import PushNotificationButton from "@/components/PushNotificationButton";
 import NotificationBell from "@/components/NotificationBell";
 import AppMenuDrawer from "@/components/AppMenuDrawer";
 import BottomNav from "@/components/BottomNav";
@@ -62,7 +61,6 @@ export default function HomePage() {
   const [hasMore, setHasMore] = useState(false);
   const [page, setPage] = useState(0);
   const [booksError, setBooksError] = useState<string | null>(null);
-  const [appShareMsg, setAppShareMsg] = useState<string | null>(null);
 
   function applyUser(
     user: { id: string; email?: string | null; user_metadata?: Record<string, unknown> } | null
@@ -120,8 +118,6 @@ export default function HomePage() {
         });
       } else {
         await navigator.clipboard.writeText(`${text} ${url}`);
-        setAppShareMsg("লিংক কপি হয়েছে!");
-        setTimeout(() => setAppShareMsg(null), 2000);
       }
     } catch {
       // ইউজার শেয়ার বাতিল করলে কিছু করার নেই
@@ -247,129 +243,50 @@ export default function HomePage() {
         <header
           style={{
             display: "flex",
-            flexWrap: "wrap",
-            gap: "0.75rem",
             justifyContent: "space-between",
             alignItems: "center",
-            paddingBottom: "1rem",
+            paddingBottom: "0.9rem",
             borderBottom: "1px solid #334155",
+            gap: "0.75rem",
           }}
         >
-          <div>
-            <h1 style={{ margin: 0, fontSize: "1.6rem" }}>সাহিত্য জগৎ</h1>
-            <p style={{ margin: "0.25rem 0 0", color: "#94a3b8", fontSize: "0.9rem" }}>
+          <div style={{ minWidth: 0 }}>
+            <h1 style={{ margin: 0, fontSize: "1.45rem" }}>সাহিত্য জগৎ</h1>
+            <p style={{ margin: "0.15rem 0 0", color: "#94a3b8", fontSize: "0.78rem" }}>
               বাংলা সাহিত্য ও বহু-লেখক প্রকাশনা প্ল্যাটফর্ম
             </p>
           </div>
 
-          <div style={{ display: "flex", flexWrap: "wrap", gap: "0.6rem", alignItems: "center" }}>
-            <AppMenuDrawer
-              userEmail={userEmail}
-              onSignOut={handleSignOut}
-              onShareApp={handleShareApp}
-            />
-            <InstallButton />
-            <NotificationBell userId={userId} />
-            <button
-              type="button"
-              onClick={handleShareApp}
-              style={{
-                padding: "0.55rem 0.9rem",
-                borderRadius: "8px",
-                border: "1px solid #a855f7",
-                background: "rgba(168, 85, 247, 0.14)",
-                color: "#d8b4fe",
-                cursor: "pointer",
-                fontWeight: 700,
-                fontSize: "0.9rem",
-              }}
-            >
-              {appShareMsg || "📲 অ্যাপ শেয়ার"}
-            </button>
-            {userEmail && <PushNotificationButton />}
-
-            <Link
-              href="/write"
-              style={{
-                padding: "0.55rem 0.9rem",
-                borderRadius: "8px",
-                background: "#22c55e",
-                color: "#052e16",
-                textDecoration: "none",
-                fontWeight: 700,
-                fontSize: "0.9rem",
-              }}
-            >
-              + লেখা প্রকাশ
-            </Link>
-
-            {userEmail ? (
-              <>
-                <Link
-                  href="/profile"
-                  style={{
-                    padding: "0.55rem 0.9rem",
-                    borderRadius: "8px",
-                    border: "1px solid #38bdf8",
-                    color: "#38bdf8",
-                    textDecoration: "none",
-                    fontWeight: 600,
-                    fontSize: "0.9rem",
-                  }}
-                >
-                  প্রোফাইল
-                </Link>
-                <Link
-                  href="/messages"
-                  style={{
-                    padding: "0.55rem 0.9rem",
-                    borderRadius: "8px",
-                    border: "1px solid #38bdf8",
-                    background: "rgba(56, 189, 248, 0.12)",
-                    color: "#38bdf8",
-                    textDecoration: "none",
-                    fontWeight: 700,
-                    fontSize: "0.9rem",
-                  }}
-                >
-                  💬 মেসেজ
-                </Link>
-                <button
-                  type="button"
-                  onClick={handleSignOut}
-                  style={{
-                    padding: "0.55rem 0.9rem",
-                    borderRadius: "8px",
-                    border: "1px solid #475569",
-                    background: "transparent",
-                    color: "#f8fafc",
-                    cursor: "pointer",
-                    fontSize: "0.9rem",
-                  }}
-                >
-                  লগআউট
-                </button>
-              </>
-            ) : (
+          <div style={{ display: "flex", gap: "0.5rem", alignItems: "center", flexShrink: 0 }}>
+            {!userEmail && (
               <Link
                 href="/auth"
                 style={{
-                  padding: "0.55rem 0.9rem",
+                  padding: "0.45rem 0.8rem",
                   borderRadius: "8px",
                   background: "#38bdf8",
                   color: "#0f172a",
                   textDecoration: "none",
                   fontWeight: 700,
-                  fontSize: "0.9rem",
+                  fontSize: "0.85rem",
                 }}
               >
                 লগইন
               </Link>
             )}
+            <NotificationBell userId={userId} />
+            <AppMenuDrawer
+              userEmail={userEmail}
+              onSignOut={handleSignOut}
+              onShareApp={handleShareApp}
+            />
           </div>
         </header>
 
         <section style={{ marginTop: "1.25rem" }}>
+          <div style={{ marginBottom: "0.85rem" }}>
+            <InstallButton />
+          </div>
           {/* বইটই স্টাইল রাউন্ডেড সার্চ বার */}
           <div style={{ marginBottom: "1rem" }}>
             <input
