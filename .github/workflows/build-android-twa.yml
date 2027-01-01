@@ -1,105 +1,4 @@
-
-<!DOCTYPE html>
-<html lang="bn">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>build-android-twa.yml কপি করুন</title>
-  <style>
-    :root {
-      color-scheme: dark;
-      --bg: #0f172a;
-      --card: #1e293b;
-      --border: #334155;
-      --text: #f8fafc;
-      --muted: #94a3b8;
-      --accent: #38bdf8;
-      --success: #22c55e;
-    }
-    * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      padding: 16px;
-      font-family: system-ui, -apple-system, sans-serif;
-      background: var(--bg);
-      color: var(--text);
-    }
-    .wrap {
-      max-width: 780px;
-      margin: 0 auto;
-    }
-    .bar {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 10px;
-      align-items: center;
-      justify-content: space-between;
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 12px 14px;
-      margin-bottom: 12px;
-    }
-    h1 {
-      margin: 0;
-      font-size: 1rem;
-    }
-    .sub {
-      color: var(--muted);
-      font-size: 0.82rem;
-      margin-top: 2px;
-    }
-    button {
-      border: none;
-      border-radius: 10px;
-      padding: 11px 18px;
-      font-size: 0.95rem;
-      font-weight: 700;
-      cursor: pointer;
-      background: var(--accent);
-      color: #0f172a;
-    }
-    button.copied {
-      background: var(--success);
-      color: #052e16;
-    }
-    textarea {
-      width: 100%;
-      height: 72vh;
-      border-radius: 12px;
-      border: 1px solid var(--border);
-      background: #020617;
-      color: #e2e8f0;
-      padding: 14px;
-      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-      font-size: 12.5px;
-      line-height: 1.5;
-      resize: vertical;
-    }
-    .status {
-      margin-top: 8px;
-      font-size: 0.88rem;
-      color: #86efac;
-      min-height: 20px;
-    }
-  </style>
-</head>
-<body>
-  <div class="wrap">
-    <div class="bar">
-      <div>
-        <h1>.github/workflows/build-android-twa.yml</h1>
-        <div class="sub">এক ক্লিকে কপি করুন (ফোনে কাজ না করলে বক্সে চেপে ধরে Select All → Copy)</div>
-      </div>
-      <button id="copyBtn" type="button">📋 কপি করুন</button>
-    </div>
-
-    <textarea id="yamlBox" readonly spellcheck="false"></textarea>
-    <div id="status" class="status"></div>
-  </div>
-
-  <script>
-    const workflowYaml = `name: Build Android TWA APK
+name: Build Android TWA APK
 
 on:
   workflow_dispatch:
@@ -147,19 +46,19 @@ jobs:
 
       - name: Initialize TWA project
         env:
-          APP_NAME: \${{ inputs.app_name || 'Sahitto Jogot' }}
-          PACKAGE_NAME: \${{ inputs.package_name || 'app.vercel.sahitto_jogot.twa' }}
-          MANIFEST_URL: \${{ inputs.manifest_url || 'https://sahitto-jogot.vercel.app/manifest.webmanifest' }}
+          APP_NAME: ${{ inputs.app_name || 'Sahitto Jogot' }}
+          PACKAGE_NAME: ${{ inputs.package_name || 'app.vercel.sahitto_jogot.twa' }}
+          MANIFEST_URL: ${{ inputs.manifest_url || 'https://sahitto-jogot.vercel.app/manifest.webmanifest' }}
         run: |
           set -e
-          export ANDROID_HOME="\${ANDROID_SDK_ROOT:-\$HOME/Android/Sdk}"
+          export ANDROID_HOME="${ANDROID_SDK_ROOT:-$HOME/Android/Sdk}"
           mkdir -p android-twa
           cd android-twa
           cat <<EOF > twa-manifest.json
           {
-            "packageId": "\${PACKAGE_NAME}",
+            "packageId": "${PACKAGE_NAME}",
             "host": "sahitto-jogot.vercel.app",
-            "name": "\${APP_NAME}",
+            "name": "${APP_NAME}",
             "launcherName": "সাহিত্য জগৎ",
             "display": "standalone",
             "orientation": "default",
@@ -183,7 +82,7 @@ jobs:
             "appVersionCode": 1,
             "shortcuts": [],
             "generatorApp": "bubblewrap-cli",
-            "webManifestUrl": "\${MANIFEST_URL}",
+            "webManifestUrl": "${MANIFEST_URL}",
             "fallbackType": "customtabs",
             "features": {},
             "alphaDependencies": {
@@ -202,54 +101,15 @@ jobs:
           KEYSTORE_PASS: "sahitto123"
         run: |
           set -e
-          export ANDROID_HOME="\${ANDROID_SDK_ROOT:-\$HOME/Android/Sdk}"
+          export ANDROID_HOME="${ANDROID_SDK_ROOT:-$HOME/Android/Sdk}"
           cd android-twa
           if [ ! -f "./android.keystore" ]; then
-            keytool -genkeypair -v -keystore ./android.keystore -alias android -keyalg RSA -keysize 2048 -validity 10000 -storepass "\${KEYSTORE_PASS}" -keypass "\${KEYSTORE_PASS}" -dname "CN=Sahitto Jogot, OU=App, O=Sahitto Jogot, L=Dhaka, ST=Dhaka, C=BD"
+            keytool -genkeypair -v -keystore ./android.keystore -alias android -keyalg RSA -keysize 2048 -validity 10000 -storepass "${KEYSTORE_PASS}" -keypass "${KEYSTORE_PASS}" -dname "CN=Sahitto Jogot, OU=App, O=Sahitto Jogot, L=Dhaka, ST=Dhaka, C=BD"
           fi
-          printf "%s\\n%s\\n" "\${KEYSTORE_PASS}" "\${KEYSTORE_PASS}" | bubblewrap build --skipPwaValidation
+          printf "%s\n%s\n" "${KEYSTORE_PASS}" "${KEYSTORE_PASS}" | bubblewrap build --skipPwaValidation
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: sahitto-jogot-apk
           path: android-twa/**/*.apk
-`;
-
-    const box = document.getElementById("yamlBox");
-    const btn = document.getElementById("copyBtn");
-    const status = document.getElementById("status");
-    box.value = workflowYaml.trim() + "\n";
-
-    async function copyWorkflow() {
-      const text = box.value;
-      try {
-        if (navigator.clipboard && navigator.clipboard.writeText) {
-          await navigator.clipboard.writeText(text);
-        } else {
-          box.removeAttribute("readonly");
-          box.select();
-          box.setSelectionRange(0, text.length);
-          document.execCommand("copy");
-          box.setAttribute("readonly", "readonly");
-        }
-        btn.textContent = "✅ কপি হয়েছে";
-        btn.classList.add("copied");
-        status.textContent = "ক্লিপবোর্ডে কপি হয়েছে। GitHub-এ পেস্ট করে Commit করুন।";
-        setTimeout(() => {
-          btn.textContent = "📋 কপি করুন";
-          btn.classList.remove("copied");
-        }, 2500);
-      } catch (err) {
-        box.removeAttribute("readonly");
-        box.select();
-        box.setSelectionRange(0, text.length);
-        box.setAttribute("readonly", "readonly");
-        status.textContent = "অটো-কপি ব্লক হলে বক্সে চেপে ধরে Copy চাপুন।";
-      }
-    }
-
-    btn.addEventListener("click", copyWorkflow);
-  </script>
-</body>
-</html>
