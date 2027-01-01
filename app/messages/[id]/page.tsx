@@ -631,6 +631,18 @@ export default function DirectChatPage() {
       if (data) {
         setMessages((prev) => (prev.some((m) => m.id === data.id) ? prev : [...prev, data as ChatMessage]));
       }
+
+      // নতুন মেসেজ গেলে রিসিভারকে Web Push নোটিফিকেশন পাঠানো
+      await fetch("/api/push/send", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          receiverId: partnerId,
+          title: `💬 ${myName}`,
+          body: text.length > 80 ? `${text.slice(0, 80)}...` : text,
+          url: `/messages/${currentUserId}`,
+        }),
+      }).catch(() => {});
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "মেসেজ পাঠানো যায়নি।");
     } finally {
