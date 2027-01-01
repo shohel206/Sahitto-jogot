@@ -42,6 +42,7 @@ export default function HomePage() {
   const [hasMore, setHasMore] = useState(false);
   const [page, setPage] = useState(0);
   const [booksError, setBooksError] = useState<string | null>(null);
+  const [appShareMsg, setAppShareMsg] = useState<string | null>(null);
 
   function applyUser(
     user: { id: string; email?: string | null; user_metadata?: Record<string, unknown> } | null
@@ -74,6 +75,27 @@ export default function HomePage() {
       listener.subscription.unsubscribe();
     };
   }, []);
+
+  async function handleShareApp() {
+    if (typeof window === "undefined") return;
+    const url = window.location.origin;
+    const text = "“সাহিত্য জগৎ” — বাংলা গল্প, উপন্যাস ও কবিতার চমৎকার প্ল্যাটফর্ম! আপনিও ঘুরে আসুন:";
+    try {
+      if (navigator.share) {
+        await navigator.share({
+          title: "সাহিত্য জগৎ",
+          text,
+          url,
+        });
+      } else {
+        await navigator.clipboard.writeText(`${text} ${url}`);
+        setAppShareMsg("লিংক কপি হয়েছে!");
+        setTimeout(() => setAppShareMsg(null), 2000);
+      }
+    } catch {
+      // ইউজার শেয়ার বাতিল করলে কিছু করার নেই
+    }
+  }
 
   async function fetchBooks(
     pageIndex: number,
@@ -210,6 +232,22 @@ export default function HomePage() {
 
           <div style={{ display: "flex", flexWrap: "wrap", gap: "0.6rem", alignItems: "center" }}>
             <InstallButton />
+            <button
+              type="button"
+              onClick={handleShareApp}
+              style={{
+                padding: "0.55rem 0.9rem",
+                borderRadius: "8px",
+                border: "1px solid #a855f7",
+                background: "rgba(168, 85, 247, 0.14)",
+                color: "#d8b4fe",
+                cursor: "pointer",
+                fontWeight: 700,
+                fontSize: "0.9rem",
+              }}
+            >
+              {appShareMsg || "📲 অ্যাপ শেয়ার"}
+            </button>
             {userEmail && <PushNotificationButton />}
 
             <Link
