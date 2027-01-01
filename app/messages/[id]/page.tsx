@@ -402,6 +402,303 @@ export default function DirectChatPage() {
       );
     }
   }
+
+  function toggleMute() {
+    if (!localStreamRef.current) return;
+    const nextMuted = !isMuted;
+    localStreamRef.current.getAudioTracks().forEach((t) => {
+      t.enabled = !nextMuted;
+    });
+    setIsMuted(nextMuted);
+  }
+
+  function toggleCamera() {
+    if (!localStreamRef.current) return;
+    const nextOff = !isCameraOff;
+    localStreamRef.current.getVideoTracks().forEach((t) => {
+      t.enabled = !nextOff;
+    });
+    setIsCameraOff(nextOff);
+  }
+
+  useEffect(() => {
+    if (callType === "video" && localStreamRef.current && localVideoRef.current) {
+      localVideoRef.current.srcObject = localStreamRef.current;
+      localVideoRef.current.play().catch(() => {});
+    }
+    if (remoteStreamRef.current) {
+      attachRemoteStream(remoteStreamRef.current);
+    }
+  }, [callType, callStatus]);
+
+  useEffect(() => {
+    if (!partnerId) return;
+
+    let channel: ReturnType<typeof supabase.channel> | null = null;
+    let signalChannel: ReturnType<typeof supabase.channel> | null = null;
+
+    async function initChat() {
+      setLoading(true);
+      setError(null);
+      setSignalReady(false);
+
+      try {
+        const { data: userData } = await supabase.auth.getUser();
+        const me = userData.user;
+        if (!me) {
+          router.push("/auth");
+          return;
+        }
+
+        setCurrentUserId(me.id);
+        const metaName =
+          me.user_metadata?.full_name ||
+          me.user_metadata?.name ||
+          me.user_metadata?.username;
+        if (metaName) {
+          setMyName(String(metaName));
+        }
+
+        let foundName = false;
+        const { data: prof } = await supabase
+          .from("profiles")
+          .select("full_name, display_name, avatar_url")
+          .eq("id", partnerId)
+          .maybeSingle();
+
+        if (prof) {
+          const pName = (prof.full_name || prof.display_name || "").trim();
+          if (pName && pName !== "পাঠক/লেখক") {
+            setPartnerName(pName);
+            foundName = true;
+          }
+          if (prof.avatar_url) setPartnerAvatar(String(prof.avatar_url));
+        }
+
+        if (!foundName) {
+          const { data: commentProf } = await supabase
+            .from("comments")
+            .select("author_name")
+            .eq("user_id", partnerId)
+            .not("author_name", "is", null)
+            .order("created_at", { ascending: false })
+            .limit(1)
+            .maybeSingle();
+
+          const cName = (commentProf?.author_name || "").trim();
+          if (cName && cName !== "পাঠক") {
+            setPartnerName(cName);
+          }
+        }
+
+        const { data: msgs, error: msgError } = await supabase
+          .from("messages")
+          .select("id, sender_id, receiver_id, content, created_at, read_at")
+          .or(
+            `and(sender_id.eq.${me.id},receiver_id.eq.${partnerId}),and(sender_id.eq.${partnerId},receiver_id.eq.${me.id})`
+          )
+          .order("created_at", { ascending: true });
+
+        if (msgError) {
+          throw new Error(msgError.message || "messages টেবিল লোড করা যায়নি।");
+        }
+
+        const loadedMsgs = (msgs as ChatMessage[]) ?? [];
+        setMessages(loadedMsgs);
+
+        const hasUnread = loadedMsgs.some((m) => m.receiver_id === me.id && !m.read_at);
+        if (hasUnread) {
+          await supabase
+            .from("messages")
+            .update({ read_at: new Date().toISOString() })
+            .eq("sender_id", partnerId)
+            .eq("receiver_id", me.id)
+            .is("read_at", null);
+        }
+
+        channel = supabase
+          .channel(`dm-${me.id}-${partnerId}`)
+          .on(
+            "postgres_changes",
+            { event: "INSERT", schema: "public", table: "messages" },
+            async (payload) => {
+              const row = payload.new as ChatMessage;
+              const isRelevant =
+                (row.sender_id === me.id && row.receiver_id === partnerId) ||
+                (row.sender_id === partnerId && row.receiver_id === me.id);
+              if (isRelevant) {
+                setMessages((prev) => (prev.some((m) => m.id === row.id) ? prev : [...prev, row]));
+                if (row.receiver_id === me.id && !row.read_at) {
+                  await supabase
+                    .from("messages")
+                    .update({ read_at: new Date().toISOString() })
+                    .eq("id", row.id);
+                }
+              }
+            }
+          )
+          .on(
+            "postgres_changes",
+            { event: "UPDATE", schema: "public", table: "messages" },
+            (payload) => {
+              const row = payload.new as ChatMessage;
+              const isRelevant =
+                (row.sender_id === me.id && row.receiver_id === partnerId) ||
+                (row.sender_id === partnerId && row.receiver_id === me.id);
+              if (isRelevant) {
+                setMessages((prev) => prev.map((m) => (m.id === row.id ? { ...m, ...row } : m)));
+              }
+            }
+          )
+          .subscribe();
+
+        const roomKey = [me.id, partnerId].sort().join("-");
+        signalChannel = supabase
+          .channel(`call-room-${roomKey}`, { config: { broadcast: { self: false } } })
+          .on("broadcast", { event: "call-signal" }, async ({ payload }) => {
+            if (!payload || payload.to !== me.id || payload.from !== partnerId) {
+              return;
+            }
+
+            if (payload.type === "offer") {
+              pendingOfferRef.current = {
+                offer: payload.offer as RTCSessionDescriptionInit,
+                mode: payload.mode === "video" ? "video" : "audio",
+              };
+              setCallType(payload.mode === "video" ? "video" : "audio");
+              setCallStatus("incoming");
+            } else if (payload.type === "answer" && pcRef.current) {
+              await pcRef.current.setRemoteDescription(
+                new RTCSessionDescription(payload.answer as RTCSessionDescriptionInit)
+              );
+              for (const cand of iceQueueRef.current) {
+                await pcRef.current.addIceCandidate(new RTCIceCandidate(cand));
+              }
+              iceQueueRef.current = [];
+              stopRingtone();
+              setCallStatus("connected");
+            } else if (payload.type === "ice" && payload.candidate) {
+              if (pcRef.current && pcRef.current.remoteDescription) {
+                await pcRef.current.addIceCandidate(
+                  new RTCIceCandidate(payload.candidate as RTCIceCandidateInit)
+                );
+              } else {
+                iceQueueRef.current.push(payload.candidate as RTCIceCandidateInit);
+              }
+            } else if (payload.type === "hangup") {
+              cleanupCall(false);
+            }
+          })
+          .subscribe((status) => {
+            if (status === "SUBSCRIBED") {
+              setSignalReady(true);
+            }
+          });
+
+        callChannelRef.current = signalChannel;
+      } catch (err: unknown) {
+        setError(err instanceof Error ? err.message : "চ্যাট লোড করতে সমস্যা হয়েছে।");
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    initChat();
+
+    return () => {
+      cleanupCall(false);
+      if (channel) {
+        supabase.removeChannel(channel);
+      }
+      if (signalChannel) {
+        supabase.removeChannel(signalChannel);
+      }
+      callChannelRef.current = null;
+      setSignalReady(false);
+    };
+  }, [partnerId, router]);
+
+  useEffect(() => {
+    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [messages.length]);
+
+  async function handleSend(e: React.FormEvent) {
+    e.preventDefault();
+    if (!currentUserId || !partnerId || !draft.trim() || sending) return;
+
+    setSending(true);
+    setError(null);
+    const text = draft.trim();
+
+    try {
+      const { data, error: insertError } = await supabase
+        .from("messages")
+        .insert({
+          sender_id: currentUserId,
+          receiver_id: partnerId,
+          content: text,
+        })
+        .select("id, sender_id, receiver_id, content, created_at, read_at")
+        .single();
+
+      if (insertError) {
+        throw new Error(insertError.message || "মেসেজ পাঠানো যায়নি।");
+      }
+
+      setDraft("");
+      if (data) {
+        setMessages((prev) => (prev.some((m) => m.id === data.id) ? prev : [...prev, data as ChatMessage]));
+      }
+
+      // নতুন মেসেজ গেলে রিসিভারকে Web Push নোটিফিকেশন পাঠানো
+      await fetch("/api/push/send", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          receiverId: partnerId,
+          title: `💬 ${myName}`,
+          body: text.length > 80 ? `${text.slice(0, 80)}...` : text,
+          url: `/messages/${currentUserId}`,
+        }),
+      }).catch(() => {});
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "মেসেজ পাঠানো যায়নি।");
+    } finally {
+      setSending(false);
+    }
+  }
+
+  return (
+    <main style={{ minHeight: "100vh", background: "#0f172a", color: "#f8fafc", padding: "1.25rem" }}>
+      <audio ref={remoteAudioRef} autoPlay playsInline />
+      <div style={{ maxWidth: "720px", margin: "0 auto", display: "grid", gap: "1rem" }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+          <div style={{ display: "flex", gap: "0.9rem", alignItems: "center" }}>
+            <Link
+              href="/messages"
+              style={{ color: "#38bdf8", textDecoration: "none", fontSize: "0.95rem", fontWeight: 700 }}
+            >
+              ← ইনবক্স
+            </Link>
+            <Link
+              href={`/author/${partnerId}`}
+              style={{ color: "#94a3b8", textDecoration: "none", fontSize: "0.9rem" }}
+            >
+              প্রোফাইল
+            </Link>
+          </div>
+          <Link href="/" style={{ color: "#94a3b8", textDecoration: "none", fontSize: "0.88rem" }}>
+            হোম
+          </Link>
+        </div>
+
+        <header
+          style={{
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: "0.85rem",
+            background: "#1e293b",
             border: "1px solid #334155",
             borderRadius: "14px",
             padding: "0.9rem 1.15rem",
