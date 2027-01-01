@@ -1,3 +1,4 @@
+
 import type { Metadata } from "next";
 import Script from "next/script";
 import GlobalCallListener from "@/components/GlobalCallListener";
@@ -6,6 +7,10 @@ export const metadata: Metadata = {
   title: "সাহিত্য জগৎ | Sahitto Jogot",
   description: "বাংলা সাহিত্য ও বহু-লেখক প্রকাশনা প্ল্যাটফর্ম",
   manifest: "/manifest.webmanifest",
+  icons: {
+    icon: "/logo.svg",
+    apple: "/logo.svg",
+  },
 };
 
 export default function RootLayout({
