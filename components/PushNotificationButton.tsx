@@ -18,6 +18,7 @@ function urlBase64ToUint8Array(base64String: string) {
 export default function PushNotificationButton() {
   const [status, setStatus] = useState<"idle" | "enabled" | "error">("idle");
   const [loading, setLoading] = useState(false);
+  const [showPrompt, setShowPrompt] = useState(false);
 
   useEffect(() => {
     let isMounted = true;
@@ -33,16 +34,20 @@ export default function PushNotificationButton() {
           return;
         }
 
-        if (Notification.permission !== "granted") {
-          return;
+        if (Notification.permission === "granted") {
+          const reg = await navigator.serviceWorker.getRegistration("/sw.js");
+          if (reg) {
+            const sub = await reg.pushManager.getSubscription();
+            if (sub && isMounted) {
+              setStatus("enabled");
+              return;
+            }
+          }
         }
 
-        const reg = await navigator.serviceWorker.getRegistration("/sw.js");
-        if (!reg) return;
-
-        const sub = await reg.pushManager.getSubscription();
-        if (sub && isMounted) {
-          setStatus("enabled");
+        // নোটিফিকেশন চালু না থাকলে অ্যাপে ঢোকার সময় পপ-আপ দেখাবে
+        if (isMounted) {
+          setShowPrompt(true);
         }
       } catch {
         // নীরবে ইগনোর করুন
@@ -105,6 +110,7 @@ export default function PushNotificationButton() {
       );
 
       setStatus("enabled");
+      setShowPrompt(false);
     } catch {
       setStatus("error");
     } finally {
@@ -113,28 +119,102 @@ export default function PushNotificationButton() {
   }
 
   return (
-    <button
-      type="button"
-      onClick={enablePush}
-      disabled={loading || status === "enabled"}
-      style={{
-        padding: "0.45rem 0.85rem",
-        borderRadius: "8px",
-        border: "1px solid #38bdf8",
-        background: status === "enabled" ? "#22c55e" : "rgba(56, 189, 248, 0.12)",
-        color: status === "enabled" ? "#052e16" : "#38bdf8",
-        fontWeight: 700,
-        fontSize: "0.85rem",
-        cursor: status === "enabled" ? "default" : "pointer",
-      }}
-    >
-      {loading
-        ? "চালু হচ্ছে..."
-        : status === "enabled"
-        ? "🔔 নোটিফিকেশন চালু"
-        : status === "error"
-        ? "আবার চেষ্টা করুন"
-        : "🔔 কল নোটিফিকেশন চালু করুন"}
-    </button>
+    <>
+      <button
+        type="button"
+        onClick={enablePush}
+        disabled={loading}
+        style={{
+          padding: "0.45rem 0.85rem",
+          borderRadius: "8px",
+          border: "1px solid #38bdf8",
+          background: status === "enabled" ? "#22c55e" : "rgba(56, 189, 248, 0.12)",
+          color: status === "enabled" ? "#052e16" : "#38bdf8",
+          fontWeight: 700,
+          fontSize: "0.85rem",
+          cursor: loading ? "not-allowed" : "pointer",
+        }}
+      >
+        {loading
+          ? "চালু হচ্ছে..."
+          : status === "enabled"
+          ? "🔔 নোটিফিকেশন চালু"
+          : status === "error"
+          ? "আবার চেষ্টা করুন"
+          : "🔔 কল নোটিফিকেশন চালু করুন"}
+      </button>
+
+      {showPrompt && status !== "enabled" && (
+        <div
+          style={{
+            position: "fixed",
+            inset: 0,
+            backgroundColor: "rgba(0, 0, 0, 0.78)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            zIndex: 9999,
+            padding: "1rem",
+          }}
+        >
+          <div
+            style={{
+              maxWidth: "360px",
+              width: "100%",
+              background: "#1e293b",
+              border: "1px solid #38bdf8",
+              borderRadius: "16px",
+              padding: "1.5rem",
+              textAlign: "center",
+              color: "#f8fafc",
+              boxShadow: "0 12px 32px rgba(0, 0, 0, 0.5)",
+            }}
+          >
+            <div style={{ fontSize: "2.2rem", marginBottom: "0.5rem" }}>🔔</div>
+            <h3 style={{ margin: "0 0 0.5rem", fontSize: "1.2rem" }}>
+              কল ও মেসেজ নোটিফিকেশন
+            </h3>
+            <p style={{ margin: "0 0 1.25rem", fontSize: "0.9rem", color: "#cbd5e1", lineHeight: 1.5 }}>
+              অ্যাপ থেকে বের হয়ে থাকলেও ইনকামিং কল ও মেসেজের নোটিফিকেশন পেতে অনুগ্রহ করে এটি চালু করুন।
+            </p>
+            <div style={{ display: "flex", gap: "0.65rem", justifyContent: "center" }}>
+              <button
+                type="button"
+                onClick={enablePush}
+                disabled={loading}
+                style={{
+                  flex: 1,
+                  padding: "0.65rem 1rem",
+                  borderRadius: "10px",
+                  border: "none",
+                  background: "#22c55e",
+                  color: "#052e16",
+                  fontWeight: 700,
+                  cursor: "pointer",
+                  fontSize: "0.95rem",
+                }}
+              >
+                {loading ? "চালু হচ্ছে..." : "চালু করুন"}
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowPrompt(false)}
+                style={{
+                  padding: "0.65rem 1rem",
+                  borderRadius: "10px",
+                  border: "1px solid #475569",
+                  background: "transparent",
+                  color: "#cbd5e1",
+                  cursor: "pointer",
+                  fontSize: "0.9rem",
+                }}
+              >
+                এখন না
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </>
   );
 }
