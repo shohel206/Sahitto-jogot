@@ -7,6 +7,7 @@ import { supabase } from "@/lib/supabase";
 import InstallButton from "@/InstallButton";
 import PushNotificationButton from "@/components/PushNotificationButton";
 import NotificationBell from "@/components/NotificationBell";
+import AppMenuDrawer from "@/components/AppMenuDrawer";
 
 interface Book {
   id: string;
@@ -232,6 +233,11 @@ export default function HomePage() {
           </div>
 
           <div style={{ display: "flex", flexWrap: "wrap", gap: "0.6rem", alignItems: "center" }}>
+            <AppMenuDrawer
+              userEmail={userEmail}
+              onSignOut={handleSignOut}
+              onShareApp={handleShareApp}
+            />
             <InstallButton />
             <NotificationBell userId={userId} />
             <button
