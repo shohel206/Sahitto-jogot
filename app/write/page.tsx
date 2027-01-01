@@ -175,8 +175,17 @@ export default function WritePage() {
   }
 
   return (
-    <main style={{ minHeight: "100vh", background: "#0f172a", color: "#f8fafc", padding: "1.5rem" }}>
-      <div style={{ maxWidth: "680px", margin: "0 auto" }}>
+    <main
+      style={{
+        minHeight: "100vh",
+        background: "#0f172a",
+        color: "#f8fafc",
+        padding: "1rem",
+        boxSizing: "border-box",
+        overflowX: "hidden",
+      }}
+    >
+      <div style={{ maxWidth: "680px", width: "100%", margin: "0 auto", boxSizing: "border-box" }}>
         <Link href="/" style={{ color: "#38bdf8", textDecoration: "none", fontSize: "0.9rem" }}>
           ← হোমে ফিরুন
         </Link>
@@ -197,6 +206,7 @@ export default function WritePage() {
               flexWrap: "wrap",
               gap: "0.5rem",
               alignItems: "center",
+              boxSizing: "border-box",
             }}
           >
             <span style={{ fontSize: "0.85rem", color: "#94a3b8" }}>সংরক্ষিত ড্রাফট:</span>
@@ -244,12 +254,14 @@ export default function WritePage() {
             background: "#1e293b",
             border: "1px solid #334155",
             borderRadius: "12px",
-            padding: "1.5rem",
+            padding: "1.1rem",
             display: "grid",
             gap: "1rem",
+            width: "100%",
+            boxSizing: "border-box",
           }}
         >
-          <label style={{ display: "grid", gap: "0.35rem", fontSize: "0.9rem" }}>
+          <label style={{ display: "grid", gap: "0.35rem", fontSize: "0.9rem", width: "100%", minWidth: 0 }}>
             শিরোনাম
             <input
               type="text"
@@ -258,6 +270,8 @@ export default function WritePage() {
               onChange={(e) => setTitle(e.target.value)}
               placeholder="গল্প বা বইয়ের শিরোনাম"
               style={{
+                width: "100%",
+                boxSizing: "border-box",
                 padding: "0.7rem 0.8rem",
                 borderRadius: "8px",
                 border: "1px solid #475569",
@@ -267,7 +281,7 @@ export default function WritePage() {
             />
           </label>
 
-          <label style={{ display: "grid", gap: "0.35rem", fontSize: "0.9rem" }}>
+          <label style={{ display: "grid", gap: "0.35rem", fontSize: "0.9rem", width: "100%", minWidth: 0 }}>
             লেখকের নাম
             <input
               type="text"
@@ -276,6 +290,8 @@ export default function WritePage() {
               onChange={(e) => setAuthorName(e.target.value)}
               placeholder="আপনার নাম"
               style={{
+                width: "100%",
+                boxSizing: "border-box",
                 padding: "0.7rem 0.8rem",
                 borderRadius: "8px",
                 border: "1px solid #475569",
@@ -285,8 +301,15 @@ export default function WritePage() {
             />
           </label>
 
-          <div style={{ display: "grid", gridTemplateColumns: "2fr 1fr", gap: "0.75rem" }}>
-            <label style={{ display: "grid", gap: "0.35rem", fontSize: "0.9rem" }}>
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: "minmax(0, 2fr) minmax(0, 1fr)",
+              gap: "0.75rem",
+              width: "100%",
+            }}
+          >
+            <label style={{ display: "grid", gap: "0.35rem", fontSize: "0.9rem", minWidth: 0 }}>
               সিরিজের নাম (ঐচ্ছিক)
               <input
                 type="text"
@@ -294,6 +317,8 @@ export default function WritePage() {
                 onChange={(e) => setSeriesTitle(e.target.value)}
                 placeholder="যেমন: রাতের ডায়েরি"
                 style={{
+                  width: "100%",
+                  boxSizing: "border-box",
                   padding: "0.7rem 0.8rem",
                   borderRadius: "8px",
                   border: "1px solid #475569",
@@ -303,7 +328,7 @@ export default function WritePage() {
               />
             </label>
 
-            <label style={{ display: "grid", gap: "0.35rem", fontSize: "0.9rem" }}>
+            <label style={{ display: "grid", gap: "0.35rem", fontSize: "0.9rem", minWidth: 0 }}>
               পর্ব নম্বর
               <input
                 type="number"
@@ -311,6 +336,8 @@ export default function WritePage() {
                 value={chapterNumber}
                 onChange={(e) => setChapterNumber(e.target.value)}
                 style={{
+                  width: "100%",
+                  boxSizing: "border-box",
                   padding: "0.7rem 0.8rem",
                   borderRadius: "8px",
                   border: "1px solid #475569",
@@ -321,12 +348,14 @@ export default function WritePage() {
             </label>
           </div>
 
-          <label style={{ display: "grid", gap: "0.35rem", fontSize: "0.9rem" }}>
+          <label style={{ display: "grid", gap: "0.35rem", fontSize: "0.9rem", width: "100%", minWidth: 0 }}>
             ক্যাটাগরি
             <select
               value={category}
               onChange={(e) => setCategory(e.target.value)}
               style={{
+                width: "100%",
+                boxSizing: "border-box",
                 padding: "0.7rem 0.8rem",
                 borderRadius: "8px",
                 border: "1px solid #475569",
@@ -342,7 +371,7 @@ export default function WritePage() {
             </select>
           </label>
 
-          <label style={{ display: "grid", gap: "0.35rem", fontSize: "0.9rem" }}>
+          <label style={{ display: "grid", gap: "0.35rem", fontSize: "0.9rem", width: "100%", minWidth: 0 }}>
             ট্যাগ / কি-ওয়ার্ড (কমা দিয়ে লিখুন, ঐচ্ছিক)
             <input
               type="text"
@@ -350,6 +379,8 @@ export default function WritePage() {
               onChange={(e) => setTags(e.target.value)}
               placeholder="যেমন: বৃষ্টি, স্মৃতি, রহস্য"
               style={{
+                width: "100%",
+                boxSizing: "border-box",
                 padding: "0.7rem 0.8rem",
                 borderRadius: "8px",
                 border: "1px solid #475569",
@@ -359,17 +390,17 @@ export default function WritePage() {
             />
           </label>
 
-          <label style={{ display: "grid", gap: "0.35rem", fontSize: "0.9rem" }}>
+          <label style={{ display: "grid", gap: "0.35rem", fontSize: "0.9rem", width: "100%", minWidth: 0 }}>
             কভার ছবি (ঐচ্ছিক)
             <input
               type="file"
               accept="image/*"
               onChange={(e) => setCoverFile(e.target.files?.[0] ?? null)}
-              style={{ color: "#cbd5e1" }}
+              style={{ color: "#cbd5e1", width: "100%", maxWidth: "100%" }}
             />
           </label>
 
-          <label style={{ display: "grid", gap: "0.35rem", fontSize: "0.9rem" }}>
+          <label style={{ display: "grid", gap: "0.35rem", fontSize: "0.9rem", width: "100%", minWidth: 0 }}>
             লেখা
             <textarea
               required
@@ -378,6 +409,8 @@ export default function WritePage() {
               onChange={(e) => setContent(e.target.value)}
               placeholder="এখানে আপনার গল্প, কবিতা বা প্রবন্ধ লিখুন..."
               style={{
+                width: "100%",
+                boxSizing: "border-box",
                 padding: "0.75rem 0.85rem",
                 borderRadius: "8px",
                 border: "1px solid #475569",
@@ -392,12 +425,12 @@ export default function WritePage() {
           {error && <p style={{ margin: 0, color: "#fca5a5", fontSize: "0.9rem" }}>{error}</p>}
           {success && <p style={{ margin: 0, color: "#86efac", fontSize: "0.9rem" }}>{success}</p>}
 
-          <div style={{ display: "flex", gap: "0.75rem", flexWrap: "wrap" }}>
+          <div style={{ display: "flex", gap: "0.75rem", flexWrap: "wrap", width: "100%" }}>
             <button
               type="submit"
               disabled={loading}
               style={{
-                flex: 1,
+                flex: "1 1 160px",
                 padding: "0.75rem",
                 borderRadius: "8px",
                 border: "none",
@@ -415,6 +448,7 @@ export default function WritePage() {
               disabled={loading}
               onClick={handleSaveDraft}
               style={{
+                flex: "0 1 auto",
                 padding: "0.75rem 1.15rem",
                 borderRadius: "8px",
                 border: "1px solid #38bdf8",
