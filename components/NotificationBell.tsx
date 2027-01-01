@@ -36,7 +36,12 @@ export default function NotificationBell({ userId }: { userId: string | null }) 
   }
 
   useEffect(() => {
-    if (!userId) return;
+    if (!userId) {
+      setItems([]);
+      setOpen(false);
+      return;
+    }
+
     loadNotifications(userId);
 
     const channel = supabase
