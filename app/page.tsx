@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { supabase } from "@/lib/supabase";
 import InstallButton from "@/InstallButton";
+import PushNotificationButton from "@/components/PushNotificationButton";
 
 interface Book {
   id: string;
@@ -177,6 +178,7 @@ export default function HomePage() {
 
           <div style={{ display: "flex", flexWrap: "wrap", gap: "0.6rem", alignItems: "center" }}>
             <InstallButton />
+            {userEmail && <PushNotificationButton />}
 
             <Link
               href="/write"
