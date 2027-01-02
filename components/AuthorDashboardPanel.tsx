@@ -47,6 +47,29 @@ export default function AuthorDashboardPanel() {
   const [authorName, setAuthorName] = useState("");
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
   const [summary, setSummary] = useState<Summary>({
+    totalBooks: 0,
+    totalSalesCount: 0,
+    approvedSales: 0,
+    pendingSales: 0,
+    withdrawnOrLocked: 0,
+    availableBalance: 0,
+  });
+  const [myEbooks, setMyEbooks] = useState<AuthorEbook[]>([]);
+  const [discountDrafts, setDiscountDrafts] = useState<Record<string, string>>({});
+  const [savingBookId, setSavingBookId] = useState<string | null>(null);
+  const [salesHistory, setSalesHistory] = useState<SaleItem[]>([]);
+  const [withdrawals, setWithdrawals] = useState<WithdrawalItem[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  const [paymentMethod, setPaymentMethod] = useState<"bkash" | "nagad">("bkash");
+  const [payoutNumber, setPayoutNumber] = useState("");
+  const [amount, setAmount] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [message, setMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
+
+  const numericAmount = Number(amount) || 0;
+  const remainingAfterWithdraw = Math.max(0, summary.availableBalance - numericAmount);
+
   const loadEarnings = async (name = authorName, userId = currentUserId) => {
     setLoading(true);
     try {
@@ -58,8 +81,8 @@ export default function AuthorDashboardPanel() {
         fetch(`/api/ebooks/earnings?${params.toString()}`, { cache: "no-store" }),
         fetch("/api/ebooks", { cache: "no-store" }),
       ]);
-      const data = await earningsRes.json();
-      if (earningsRes.ok) {
+      const data = await earningsRes.json().catch(() => ({}));
+      if (earningsRes.ok && data?.summary) {
         setSummary(data.summary);
         setSalesHistory(data.salesHistory || []);
         setWithdrawals(data.withdrawals || []);
@@ -94,13 +117,13 @@ export default function AuthorDashboardPanel() {
           setCurrentUserId(user.id);
           const { data: profile } = await supabase
             .from("profiles")
-            .select("full_name, username")
+            .select("full_name, display_name")
             .eq("id", user.id)
             .maybeSingle();
 
           const resolvedName = String(
             profile?.full_name ||
-              profile?.username ||
+              profile?.display_name ||
               user.user_metadata?.full_name ||
               user.user_metadata?.name ||
               user.email?.split("@")[0] ||
@@ -147,7 +170,7 @@ export default function AuthorDashboardPanel() {
         type: "success",
         text: `✅ "${ebook.title}"-এর ডিসকাউন্ট আপডেট হয়েছে (নতুন দাম: ৳${data.ebook?.price})।`,
       });
-      await loadEarnings(authorName);
+      await loadEarnings(authorName, currentUserId);
     } catch (err) {
       setMessage({
         type: "error",
@@ -198,12 +221,12 @@ export default function AuthorDashboardPanel() {
           amount: numAmount,
         }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data?.error || "উইথড্র রিকোয়েস্ট পাঠানো যায়নি।");
 
       setMessage({ type: "success", text: "✅ উইথড্র রিকোয়েস্ট জমা হয়েছে! অ্যাডমিন পেমেন্ট পাঠিয়ে Paid মার্ক করবেন।" });
       setAmount("");
-      await loadEarnings(authorName);
+      await loadEarnings(authorName, currentUserId);
     } catch (err) {
       setMessage({ type: "error", text: err instanceof Error ? err.message : "ত্রুটি হয়েছে।" });
     } finally {
