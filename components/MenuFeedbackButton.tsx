@@ -35,7 +35,8 @@ export default function MenuFeedbackButton() {
       });
 
       if (!res.ok) {
-        throw new Error("Failed to submit");
+        const errData = await res.json().catch(() => ({}));
+        throw new Error(errData?.error || "Failed to submit");
       }
 
       setStatus({
@@ -45,10 +46,13 @@ export default function MenuFeedbackButton() {
       setName("");
       setContact("");
       setMessage("");
-    } catch {
+    } catch (err) {
       setStatus({
         type: "error",
-        text: "এই মুহূর্তে পাঠানো যাচ্ছে না। একটু পর আবার চেষ্টা করুন।",
+        text:
+          err instanceof Error && err.message !== "Failed to submit"
+            ? `পাঠানো যায়নি: ${err.message}`
+            : "এই মুহূর্তে পাঠানো যাচ্ছে না। একটু পর আবার চেষ্টা করুন।",
       });
     } finally {
       setSubmitting(false);
