@@ -145,6 +145,13 @@ export default function AppMenuDrawer({
               📚 ইবুক
             </Link>
             <Link
+              href="/shelf"
+              onClick={() => setOpen(false)}
+              style={{ color: "#fde68a", textDecoration: "none", padding: "0.6rem", background: "#1e293b", borderRadius: "8px", fontWeight: 700 }}
+            >
+              🎒 বইঝুলি
+            </Link>
+            <Link
               href="/ebooks/publish"
               onClick={() => setOpen(false)}
               style={{ color: "#fde68a", textDecoration: "none", padding: "0.6rem", background: "#1e293b", borderRadius: "8px" }}
