@@ -1,7 +1,8 @@
 
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { supabase } from "@/lib/supabase";
 
 interface EbookPurchaseModalProps {
   ebookId: string;
@@ -33,6 +34,22 @@ export default function EbookPurchaseModal({
   const [submitting, setSubmitting] = useState(false);
   const [status, setStatus] = useState<{ type: "success" | "error"; text: string } | null>(null);
 
+  // লগইন করা ইউজারের নাম ও ইমেইল/ফোন অটো-ফিল করা
+  useEffect(() => {
+    let active = true;
+    supabase.auth.getUser().then(({ data }) => {
+      if (!active || !data.user) return;
+      const u = data.user;
+      const metaName = String(u.user_metadata?.full_name || u.user_metadata?.name || "").trim();
+      const contact = String(u.email || u.phone || u.user_metadata?.phone || "").trim();
+      if (metaName) setBuyerName((prev) => prev || metaName);
+      if (contact) setBuyerContact((prev) => prev || contact);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const activeNumber = paymentMethod === "bkash" ? bkashNumber : nagadNumber;
 
   const handleCopyNumber = async () => {
@@ -56,14 +73,33 @@ export default function EbookPurchaseModal({
     setStatus(null);
 
     try {
+      // বর্তমান সেশন থেকে Bearer token এবং ইউজারের তথ্য নেওয়া
+      const { data: sessionData } = await supabase.auth.getSession();
+      const accessToken = sessionData?.session?.access_token || "";
+      const sessionUser = sessionData?.session?.user || null;
+
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (accessToken) {
+        headers.Authorization = `Bearer ${accessToken}`;
+      }
+
+      const authEmail = String(sessionUser?.email || "").trim();
+      const authPhone = String(
+        sessionUser?.phone || sessionUser?.user_metadata?.phone || ""
+      ).trim();
+      const resolvedUserId = sessionUser?.id || userId || null;
+      const resolvedContact = buyerContact.trim() || authEmail || authPhone;
+
       const res = await fetch("/api/ebooks/orders", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers,
         body: JSON.stringify({
           ebook_id: ebookId,
-          user_id: userId,
+          user_id: resolvedUserId,
+          buyer_email: authEmail || null,
+          buyer_phone: authPhone || null,
           buyer_name: buyerName.trim(),
-          buyer_contact: buyerContact.trim(),
+          buyer_contact: resolvedContact,
           payment_method: paymentMethod,
           sender_number: senderNumber.trim(),
           trx_id: trxId.trim(),
@@ -169,6 +205,7 @@ export default function EbookPurchaseModal({
             নগদ (পার্সোনাল)
           </button>
         </div>
+
         {/* পেমেন্ট নম্বর নির্দেশনা */}
         <div
           style={{
