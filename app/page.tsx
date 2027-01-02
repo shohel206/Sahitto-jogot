@@ -1,7 +1,7 @@
 
 "use client";
 
-import { useEffect, useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { supabase } from "@/lib/supabase";
 import InstallButton from "@/InstallButton";
@@ -63,6 +63,11 @@ export default function HomePage() {
   const [page, setPage] = useState(0);
   const [booksError, setBooksError] = useState<string | null>(null);
 
+  // নিচে টান দিলে রিফ্রেশ (Pull-to-Refresh) স্টেট
+  const [pullStartY, setPullStartY] = useState<number | null>(null);
+  const [pullDistance, setPullDistance] = useState(0);
+  const [refreshing, setRefreshing] = useState(false);
+
   function applyUser(
     user: { id: string; email?: string | null; user_metadata?: Record<string, unknown> } | null
   ) {
@@ -81,21 +86,27 @@ export default function HomePage() {
     setUserName(metaName ? String(metaName) : null);
   }
 
+  async function fetchTrending() {
+    try {
+      const { data } = await supabase
+        .from("books")
+        .select(
+          "id, title, author_name, category, content, cover_url, likes_count, views_count, created_at"
+        )
+        .order("likes_count", { ascending: false })
+        .limit(5);
+      setTrendingBooks((data as Book[]) ?? []);
+    } catch {
+      // ট্রেন্ডিং লোড ব্যর্থ হলে আগের স্টেট রাখা হবে
+    }
+  }
+
   useEffect(() => {
     supabase.auth.getUser().then(({ data }) => {
       applyUser(data.user ?? null);
     });
 
-    supabase
-      .from("books")
-      .select(
-        "id, title, author_name, category, content, cover_url, likes_count, views_count, created_at"
-      )
-      .order("likes_count", { ascending: false })
-      .limit(5)
-      .then(({ data }) => {
-        setTrendingBooks((data as Book[]) ?? []);
-      });
+    fetchTrending();
 
     const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
       applyUser(session?.user ?? null);
@@ -230,16 +241,80 @@ export default function HomePage() {
     await supabase.auth.signOut();
   }
 
+  async function refreshHomeData() {
+    setRefreshing(true);
+    try {
+      await Promise.all([
+        fetchTrending(),
+        fetchBooks(0, searchQuery, selectedCategory, sortBy, feedMode, false),
+      ]);
+    } finally {
+      setRefreshing(false);
+      setPullDistance(0);
+      setPullStartY(null);
+    }
+  }
+
+  function handleTouchStart(e: React.TouchEvent<HTMLElement>) {
+    if (window.scrollY <= 2 && e.touches.length === 1) {
+      setPullStartY(e.touches[0].clientY);
+    }
+  }
+
+  function handleTouchMove(e: React.TouchEvent<HTMLElement>) {
+    if (pullStartY === null || window.scrollY > 2) return;
+    const delta = e.touches[0].clientY - pullStartY;
+    if (delta > 0) {
+      setPullDistance(Math.min(delta * 0.55, 96));
+    }
+  }
+
+  function handleTouchEnd() {
+    if (pullDistance >= 52 && !refreshing) {
+      refreshHomeData();
+    } else {
+      setPullDistance(0);
+      setPullStartY(null);
+    }
+  }
+
   return (
     <main
+      onTouchStart={handleTouchStart}
+      onTouchMove={handleTouchMove}
+      onTouchEnd={handleTouchEnd}
       style={{
         minHeight: "100vh",
         background: "#0f172a",
         color: "#f8fafc",
         padding: "1.5rem",
         paddingBottom: "5.5rem",
+        overscrollBehaviorY: "contain",
       }}
     >
+      {(pullDistance > 0 || refreshing) && (
+        <div
+          style={{
+            height: `${refreshing ? 46 : pullDistance}px`,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            fontSize: "0.82rem",
+            color: "#38bdf8",
+            background: "#0b1220",
+            borderRadius: "10px",
+            marginBottom: "0.75rem",
+            transition: pullStartY === null ? "height 0.2s ease" : "none",
+          }}
+        >
+          {refreshing
+            ? "🔄 রিফ্রেশ হচ্ছে..."
+            : pullDistance >= 52
+            ? "⬆️ ছেড়ে দিন, রিফ্রেশ হবে"
+            : "⬇️ নিচে টানুন রিফ্রেশ করতে"}
+        </div>
+      )}
+
       <div style={{ maxWidth: "820px", margin: "0 auto" }}>
         <header
           style={{
@@ -301,6 +376,7 @@ export default function HomePage() {
           <div style={{ marginBottom: "0.85rem" }}>
             <InstallButton />
           </div>
+
           {/* বইটই স্টাইল রাউন্ডেড সার্চ বার */}
           <div style={{ marginBottom: "1rem" }}>
             <input
@@ -530,6 +606,23 @@ export default function HomePage() {
               </h2>
 
               <div style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem", alignItems: "center" }}>
+                <button
+                  type="button"
+                  onClick={refreshHomeData}
+                  disabled={refreshing}
+                  style={{
+                    padding: "0.48rem 0.75rem",
+                    borderRadius: "8px",
+                    border: "1px solid #38bdf8",
+                    background: "#0f172a",
+                    color: "#38bdf8",
+                    fontSize: "0.85rem",
+                    fontWeight: 700,
+                    cursor: "pointer",
+                  }}
+                >
+                  {refreshing ? "রিফ্রেশ হচ্ছে..." : "🔄 রিফ্রেশ"}
+                </button>
                 <select
                   value={sortBy}
                   onChange={(e) => setSortBy(e.target.value as "latest" | "popular" | "views")}
