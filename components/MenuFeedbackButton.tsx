@@ -2,7 +2,19 @@
 "use client";
 
 import { useState } from "react";
-import FeedbackModal from "./FeedbackModal";
+import dynamic from "next/dynamic";
+
+interface FeedbackModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+}
+
+const FeedbackModal = dynamic<FeedbackModalProps>(
+  () => import("./FeedbackModal"),
+  {
+    ssr: false,
+  }
+);
 
 export default function MenuFeedbackButton() {
   const [open, setOpen] = useState(false);
