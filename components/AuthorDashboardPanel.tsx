@@ -52,6 +52,9 @@ export default function AuthorDashboardPanel() {
   const [submitting, setSubmitting] = useState(false);
   const [message, setMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
 
+  const numericAmount = Number(amount) || 0;
+  const remainingAfterWithdraw = Math.max(0, summary.availableBalance - numericAmount);
+
   const loadEarnings = async (name = authorName) => {
     setLoading(true);
     try {
@@ -206,6 +209,24 @@ export default function AuthorDashboardPanel() {
             required
             style={{ padding: "10px 12px", borderRadius: "10px", border: "1px solid #334155", background: "#0f172a", color: "#f8fafc" }}
           />
+        </div>
+
+        <div
+          style={{
+            display: "flex",
+            justifyContent: "space-between",
+            flexWrap: "wrap",
+            gap: "8px",
+            fontSize: "13px",
+            color: "#cbd5e1",
+            background: "#0f172a",
+            border: "1px solid #1e293b",
+            borderRadius: "8px",
+            padding: "8px 12px",
+          }}
+        >
+          <span>বর্তমান উত্তোলনযোগ্য ব্যালেন্স: <strong style={{ color: "#86efac" }}>৳{summary.availableBalance}</strong></span>
+          <span>উইথড্রর পর অবশিষ্ট থাকবে: <strong style={{ color: remainingAfterWithdraw === 0 && numericAmount > summary.availableBalance ? "#fca5a5" : "#fde68a" }}>৳{remainingAfterWithdraw}</strong></span>
         </div>
 
         {message && (
