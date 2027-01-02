@@ -351,16 +351,54 @@ export default function EbooksPage() {
                 border: "1px solid #334155",
                 borderRadius: "16px",
                 padding: "20px",
+                color: "#f8fafc",
               }}
             >
-              <h2 style={{ margin: "0 0 6px", color: "#f59e0b" }}>{selectedBook.title}</h2>
-              <p style={{ margin: "0 0 12px", fontSize: "13px", color: "#cbd5e1" }}>
-                লেখক: {selectedBook.author_name}
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "10px" }}>
+                <h2 style={{ margin: "0 0 6px", color: "#f59e0b" }}>{selectedBook.title}</h2>
+                <button
+                  type="button"
+                  onClick={() => setSelectedBook(null)}
+                  style={{ background: "transparent", border: "none", color: "#94a3b8", fontSize: "20px", cursor: "pointer" }}
+                >
+                  ✕
+                </button>
+              </div>
+              <p style={{ margin: "0 0 8px", fontSize: "13px", color: "#cbd5e1" }}>
+                লেখক: <strong>{selectedBook.author_name}</strong> • বিভাগ:{" "}
+                <span style={{ color: "#38bdf8" }}>{selectedBook.category || "অন্যান্য"}</span>
               </p>
-              <p style={{ margin: "0 0 16px", fontSize: "14px", color: "#e2e8f0", lineHeight: 1.7 }}>
-                {selectedBook.description || "সিনোপসিস নেই।"}
-              </p>
-              <div style={{ display: "flex", gap: "10px", justifyContent: "flex-end" }}>
+              <div style={{ marginBottom: "12px", fontSize: "13px" }}>
+                {selectedBook.is_paid ? (
+                  <>
+                    <strong style={{ color: "#fbbf24" }}>৳{selectedBook.price}</strong>
+                    {selectedBook.original_price != null &&
+                      Number(selectedBook.original_price) > Number(selectedBook.price) && (
+                        <span style={{ marginLeft: "8px", color: "#94a3b8" }}>
+                          <del>৳{selectedBook.original_price}</del>
+                          {selectedBook.discount_percent ? ` (-${selectedBook.discount_percent}%)` : ""}
+                        </span>
+                      )}
+                  </>
+                ) : (
+                  <strong style={{ color: "#86efac" }}>ফ্রি ইবুক</strong>
+                )}
+              </div>
+              <div
+                style={{
+                  background: "#020617",
+                  border: "1px solid #1e293b",
+                  borderRadius: "12px",
+                  padding: "12px",
+                  margin: "0 0 16px",
+                }}
+              >
+                <div style={{ fontSize: "12px", color: "#94a3b8", marginBottom: "6px" }}>সিনোপসিস</div>
+                <p style={{ margin: 0, fontSize: "14px", color: "#e2e8f0", lineHeight: 1.7 }}>
+                  {selectedBook.description || "সিনোপসিস নেই।"}
+                </p>
+              </div>
+              <div style={{ display: "flex", gap: "10px", justifyContent: "flex-end", flexWrap: "wrap" }}>
                 <button
                   type="button"
                   onClick={() => setSelectedBook(null)}
@@ -393,7 +431,7 @@ export default function EbooksPage() {
                       cursor: "pointer",
                     }}
                   >
-                    ৳{selectedBook.price} দিয়ে কিনুন
+                    ৳{selectedBook.price} দিয়ে কিনুন (বিকাশ/নগদ)
                   </button>
                 ) : (
                   <button
