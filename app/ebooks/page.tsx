@@ -475,16 +475,30 @@ export default function EbooksPage() {
                         position: "absolute",
                         left: 0,
                         bottom: "10px",
-                        padding: "2px 7px",
+                        padding: "2px 8px",
                         borderTopRightRadius: "6px",
                         borderBottomRightRadius: "6px",
                         fontSize: "11px",
                         fontWeight: 800,
                         background: book.is_paid ? "#ea580c" : "#16a34a",
                         color: "#fff",
+                        display: "inline-flex",
+                        alignItems: "center",
+                        gap: "4px",
                       }}
                     >
-                      {book.is_paid ? `৳${currentPrice}` : "ফ্রি"}
+                      {book.is_paid ? (
+                        hasDiscount && rawOriginal != null && rawOriginal > currentPrice ? (
+                          <>
+                            <del style={{ opacity: 0.85, fontWeight: 600 }}>৳{rawOriginal}</del>
+                            <span>৳{currentPrice}</span>
+                          </>
+                        ) : (
+                          `৳${currentPrice}`
+                        )
+                      ) : (
+                        "ফ্রি"
+                      )}
                     </span>
 
                     {hasDiscount && (
@@ -510,12 +524,6 @@ export default function EbooksPage() {
                     {book.title}
                   </h2>
                   <div style={{ fontSize: "11px", color: "#94a3b8" }}>{book.author_name}</div>
-                  {book.is_paid && hasDiscount && rawOriginal != null && rawOriginal > currentPrice && (
-                    <div style={{ fontSize: "11px", display: "flex", gap: "6px", alignItems: "center" }}>
-                      <del style={{ color: "#94a3b8" }}>৳{rawOriginal}</del>
-                      <strong style={{ color: "#fbbf24" }}>৳{currentPrice}</strong>
-                    </div>
-                  )}
                 </article>
               );
             })}
