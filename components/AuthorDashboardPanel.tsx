@@ -1,0 +1,258 @@
+
+"use client";
+
+import { useEffect, useState } from "react";
+import Link from "next/link";
+
+interface Summary {
+  totalBooks: number;
+  totalSalesCount: number;
+  approvedSales: number;
+  pendingSales: number;
+  withdrawnOrLocked: number;
+  availableBalance: number;
+}
+
+interface SaleItem {
+  id: string;
+  ebook_title: string;
+  buyer_name: string;
+  amount: number;
+  payment_method: string;
+  status: string;
+  created_at: string;
+}
+
+interface WithdrawalItem {
+  id: string;
+  payment_method: "bkash" | "nagad";
+  payout_number: string;
+  amount: number;
+  status: "pending" | "paid" | "rejected";
+  created_at: string;
+}
+
+export default function AuthorDashboardPanel() {
+  const [authorName, setAuthorName] = useState("সোহেল রানা");
+  const [summary, setSummary] = useState<Summary>({
+    totalBooks: 0,
+    totalSalesCount: 0,
+    approvedSales: 0,
+    pendingSales: 0,
+    withdrawnOrLocked: 0,
+    availableBalance: 0,
+  });
+  const [salesHistory, setSalesHistory] = useState<SaleItem[]>([]);
+  const [withdrawals, setWithdrawals] = useState<WithdrawalItem[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  const [paymentMethod, setPaymentMethod] = useState<"bkash" | "nagad">("bkash");
+  const [payoutNumber, setPayoutNumber] = useState("");
+  const [amount, setAmount] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [message, setMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
+
+  const loadEarnings = async (name = authorName) => {
+    setLoading(true);
+    try {
+      const q = encodeURIComponent(name.trim());
+      const res = await fetch(`/api/ebooks/earnings?author_name=${q}`, { cache: "no-store" });
+      const data = await res.json();
+      if (res.ok) {
+        setSummary(data.summary);
+        setSalesHistory(data.salesHistory || []);
+        setWithdrawals(data.withdrawals || []);
+      }
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadEarnings("সোহেল রানা");
+  }, []);
+
+  const handleWithdraw = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setMessage(null);
+    const numAmount = Number(amount);
+
+    if (!authorName.trim() || !payoutNumber.trim() || !(numAmount > 0)) {
+      setMessage({ type: "error", text: "লেখকের নাম, বিকাশ/নগদ নম্বর ও টাকার পরিমাণ দিন।" });
+      return;
+    }
+
+    if (numAmount > summary.availableBalance) {
+      setMessage({
+        type: "error",
+        text: `উত্তোলনযোগ্য ব্যালেন্স (৳${summary.availableBalance}) এর বেশি টাকা উইথড্র করা যাবে না।`,
+      });
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const res = await fetch("/api/ebooks/earnings", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          author_name: authorName.trim(),
+          payment_method: paymentMethod,
+          payout_number: payoutNumber.trim(),
+          amount: numAmount,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data?.error || "উইথড্র রিকোয়েস্ট পাঠানো যায়নি।");
+
+      setMessage({ type: "success", text: "✅ উইথড্র রিকোয়েস্ট জমা হয়েছে! অ্যাডমিন পেমেন্ট পাঠিয়ে Paid মার্ক করবেন।" });
+      setAmount("");
+      await loadEarnings(authorName);
+    } catch (err) {
+      setMessage({ type: "error", text: err instanceof Error ? err.message : "ত্রুটি হয়েছে।" });
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const cardStyle = {
+    background: "#020617",
+    border: "1px solid #1e293b",
+    borderRadius: "12px",
+    padding: "14px",
+  };
+
+  return (
+    <div style={{ background: "#0f172a", color: "#f8fafc", border: "1px solid #334155", borderRadius: "16px", padding: "20px" }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "10px", marginBottom: "16px" }}>
+        <h1 style={{ margin: 0, fontSize: "22px", color: "#f59e0b" }}>💼 লেখকের আয় ও উইথড্র ড্যাশবোর্ড</h1>
+        <Link href="/ebooks/publish" style={{ color: "#38bdf8", textDecoration: "none", fontSize: "14px" }}>
+          + নতুন ইবুক প্রকাশ
+        </Link>
+      </div>
+
+      <div style={{ display: "flex", gap: "8px", marginBottom: "18px", flexWrap: "wrap" }}>
+        <input
+          type="text"
+          value={authorName}
+          onChange={(e) => setAuthorName(e.target.value)}
+          placeholder="লেখকের নাম লিখুন"
+          style={{ flex: 1, minWidth: "200px", padding: "10px 12px", borderRadius: "10px", border: "1px solid #334155", background: "#020617", color: "#f8fafc" }}
+        />
+        <button
+          type="button"
+          onClick={() => loadEarnings(authorName)}
+          style={{ padding: "10px 16px", borderRadius: "10px", border: "none", background: "#38bdf8", color: "#0f172a", fontWeight: 700, cursor: "pointer" }}
+        >
+          হিসাব দেখুন
+        </button>
+      </div>
+
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: "12px", marginBottom: "20px" }}>
+        <div style={cardStyle}>
+          <div style={{ fontSize: "12px", color: "#94a3b8" }}>উত্তোলনযোগ্য ব্যালেন্স</div>
+          <div style={{ fontSize: "22px", fontWeight: 700, color: "#86efac", marginTop: "4px" }}>৳{summary.availableBalance}</div>
+        </div>
+        <div style={cardStyle}>
+          <div style={{ fontSize: "12px", color: "#94a3b8" }}>মোট অনুমোদিত বিক্রি</div>
+          <div style={{ fontSize: "22px", fontWeight: 700, color: "#f59e0b", marginTop: "4px" }}>৳{summary.approvedSales}</div>
+        </div>
+        <div style={cardStyle}>
+          <div style={{ fontSize: "12px", color: "#94a3b8" }}>পেন্ডিং বিক্রি</div>
+          <div style={{ fontSize: "22px", fontWeight: 700, color: "#fde047", marginTop: "4px" }}>৳{summary.pendingSales}</div>
+        </div>
+        <div style={cardStyle}>
+          <div style={{ fontSize: "12px", color: "#94a3b8" }}>উইথড্র / লকড</div>
+          <div style={{ fontSize: "22px", fontWeight: 700, color: "#cbd5e1", marginTop: "4px" }}>৳{summary.withdrawnOrLocked}</div>
+        </div>
+      </div>
+
+      <form onSubmit={handleWithdraw} style={{ ...cardStyle, marginBottom: "20px", display: "grid", gap: "10px" }}>
+        <strong style={{ color: "#fde68a", fontSize: "15px" }}>💸 টাকা উইথড্র করুন</strong>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))", gap: "10px" }}>
+          <select
+            value={paymentMethod}
+            onChange={(e) => setPaymentMethod(e.target.value as "bkash" | "nagad")}
+            style={{ padding: "10px 12px", borderRadius: "10px", border: "1px solid #334155", background: "#0f172a", color: "#f8fafc" }}
+          >
+            <option value="bkash">বিকাশ (bKash)</option>
+            <option value="nagad">নগদ (Nagad)</option>
+          </select>
+          <input
+            type="text"
+            placeholder="যে নম্বরে টাকা নেবেন (01XXXXXXXXX)"
+            value={payoutNumber}
+            onChange={(e) => setPayoutNumber(e.target.value)}
+            required
+            style={{ padding: "10px 12px", borderRadius: "10px", border: "1px solid #334155", background: "#0f172a", color: "#f8fafc" }}
+          />
+          <input
+            type="number"
+            min="1"
+            placeholder="টাকার পরিমাণ"
+            value={amount}
+            onChange={(e) => setAmount(e.target.value)}
+            required
+            style={{ padding: "10px 12px", borderRadius: "10px", border: "1px solid #334155", background: "#0f172a", color: "#f8fafc" }}
+          />
+        </div>
+
+        {message && (
+          <div
+            style={{
+              padding: "10px 12px",
+              borderRadius: "10px",
+              fontSize: "13px",
+              background: message.type === "success" ? "rgba(34,197,94,0.15)" : "rgba(239,68,68,0.15)",
+              color: message.type === "success" ? "#86efac" : "#fca5a5",
+            }}
+          >
+            {message.text}
+          </div>
+        )}
+
+        <button
+          type="submit"
+          disabled={submitting}
+          style={{ padding: "11px", borderRadius: "10px", border: "none", background: "#22c55e", color: "#052e16", fontWeight: 700, cursor: "pointer" }}
+        >
+          {submitting ? "পাঠানো হচ্ছে..." : "উইথড্র রিকোয়েস্ট পাঠান"}
+        </button>
+      </form>
+
+      {loading ? (
+        <p style={{ color: "#94a3b8" }}>হিসাব লোড হচ্ছে...</p>
+      ) : (
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: "14px" }}>
+          <div style={cardStyle}>
+            <h3 style={{ margin: "0 0 10px 0", fontSize: "15px", color: "#38bdf8" }}>বই বিক্রির হিসাব</h3>
+            {salesHistory.length === 0 ? (
+              <p style={{ color: "#94a3b8", fontSize: "13px" }}>কোনো বিক্রি পাওয়া যায়নি।</p>
+            ) : (
+              salesHistory.map((s) => (
+                <div key={s.id} style={{ borderBottom: "1px solid #1e293b", padding: "8px 0", fontSize: "13px" }}>
+                  <strong>{s.ebook_title}</strong> — ৳{s.amount} ({s.status})<br />
+                  <span style={{ color: "#94a3b8" }}>ক্রেতা: {s.buyer_name} • {s.payment_method}</span>
+                </div>
+              ))
+            )}
+          </div>
+
+          <div style={cardStyle}>
+            <h3 style={{ margin: "0 0 10px 0", fontSize: "15px", color: "#f59e0b" }}>উইথড্র হিস্ট্রি</h3>
+            {withdrawals.length === 0 ? (
+              <p style={{ color: "#94a3b8", fontSize: "13px" }}>কোনো উইথড্র রিকোয়েস্ট নেই।</p>
+            ) : (
+              withdrawals.map((w) => (
+                <div key={w.id} style={{ borderBottom: "1px solid #1e293b", padding: "8px 0", fontSize: "13px" }}>
+                  <strong>৳{w.amount}</strong> → {w.payment_method} ({w.payout_number})<br />
+                  <span style={{ color: "#94a3b8" }}>স্ট্যাটাস: {w.status}</span>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
