@@ -2,7 +2,7 @@
 "use client";
 
 import { useState } from "react";
-import FeedbackModal from "@/components/FeedbackModal";
+import FeedbackModal from "./FeedbackModal";
 
 export default function MenuFeedbackButton() {
   const [open, setOpen] = useState(false);
