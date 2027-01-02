@@ -3,6 +3,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { supabase } from "@/lib/supabase";
 
 interface Summary {
   totalBooks: number;
@@ -43,37 +44,18 @@ interface WithdrawalItem {
 }
 
 export default function AuthorDashboardPanel() {
-  const [authorName, setAuthorName] = useState("সোহেল রানা");
+  const [authorName, setAuthorName] = useState("");
+  const [currentUserId, setCurrentUserId] = useState<string | null>(null);
   const [summary, setSummary] = useState<Summary>({
-    totalBooks: 0,
-    totalSalesCount: 0,
-    approvedSales: 0,
-    pendingSales: 0,
-    withdrawnOrLocked: 0,
-    availableBalance: 0,
-  });
-  const [myEbooks, setMyEbooks] = useState<AuthorEbook[]>([]);
-  const [discountDrafts, setDiscountDrafts] = useState<Record<string, string>>({});
-  const [savingBookId, setSavingBookId] = useState<string | null>(null);
-  const [salesHistory, setSalesHistory] = useState<SaleItem[]>([]);
-  const [withdrawals, setWithdrawals] = useState<WithdrawalItem[]>([]);
-  const [loading, setLoading] = useState(true);
-
-  const [paymentMethod, setPaymentMethod] = useState<"bkash" | "nagad">("bkash");
-  const [payoutNumber, setPayoutNumber] = useState("");
-  const [amount, setAmount] = useState("");
-  const [submitting, setSubmitting] = useState(false);
-  const [message, setMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
-
-  const numericAmount = Number(amount) || 0;
-  const remainingAfterWithdraw = Math.max(0, summary.availableBalance - numericAmount);
-
-  const loadEarnings = async (name = authorName) => {
+  const loadEarnings = async (name = authorName, userId = currentUserId) => {
     setLoading(true);
     try {
-      const q = encodeURIComponent(name.trim());
+      const params = new URLSearchParams();
+      if (name.trim()) params.set("author_name", name.trim());
+      if (userId) params.set("user_id", userId);
+
       const [earningsRes, ebooksRes] = await Promise.all([
-        fetch(`/api/ebooks/earnings?author_name=${q}`, { cache: "no-store" }),
+        fetch(`/api/ebooks/earnings?${params.toString()}`, { cache: "no-store" }),
         fetch("/api/ebooks", { cache: "no-store" }),
       ]);
       const data = await earningsRes.json();
@@ -85,8 +67,9 @@ export default function AuthorDashboardPanel() {
 
       const ebooksData = await ebooksRes.json().catch(() => ({}));
       const list: AuthorEbook[] = Array.isArray(ebooksData.ebooks) ? ebooksData.ebooks : [];
-      const filtered = name.trim()
-        ? list.filter((b) => String(b.author_name || "").trim() === name.trim())
+      const targetName = name.trim().toLowerCase();
+      const filtered = targetName
+        ? list.filter((b) => String(b.author_name || "").trim().toLowerCase() === targetName)
         : list;
 
       setMyEbooks(filtered);
@@ -101,7 +84,42 @@ export default function AuthorDashboardPanel() {
   };
 
   useEffect(() => {
-    loadEarnings("সোহেল রানা");
+    let active = true;
+    async function initAuthor() {
+      try {
+        const { data } = await supabase.auth.getUser();
+        const user = data.user;
+        if (!active) return;
+        if (user) {
+          setCurrentUserId(user.id);
+          const { data: profile } = await supabase
+            .from("profiles")
+            .select("full_name, username")
+            .eq("id", user.id)
+            .maybeSingle();
+
+          const resolvedName = String(
+            profile?.full_name ||
+              profile?.username ||
+              user.user_metadata?.full_name ||
+              user.user_metadata?.name ||
+              user.email?.split("@")[0] ||
+              ""
+          ).trim();
+
+          setAuthorName(resolvedName);
+          await loadEarnings(resolvedName, user.id);
+          return;
+        }
+      } catch {
+        // লগইন না থাকলে খালি রেখে হিসাব দেখুন বাটন দিয়ে সার্চ করা যাবে
+      }
+      await loadEarnings("", null);
+    }
+    initAuthor();
+    return () => {
+      active = false;
+    };
   }, []);
 
   const handleSaveDiscount = async (ebook: AuthorEbook) => {
@@ -214,12 +232,12 @@ export default function AuthorDashboardPanel() {
           type="text"
           value={authorName}
           onChange={(e) => setAuthorName(e.target.value)}
-          placeholder="লেখকের নাম লিখুন"
+          placeholder="আপনার লেখকের নাম লিখুন"
           style={{ flex: 1, minWidth: "200px", padding: "10px 12px", borderRadius: "10px", border: "1px solid #334155", background: "#020617", color: "#f8fafc" }}
         />
         <button
           type="button"
-          onClick={() => loadEarnings(authorName)}
+          onClick={() => loadEarnings(authorName, currentUserId)}
           style={{ padding: "10px 16px", borderRadius: "10px", border: "none", background: "#38bdf8", color: "#0f172a", fontWeight: 700, cursor: "pointer" }}
         >
           হিসাব দেখুন
