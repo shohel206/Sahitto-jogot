@@ -14,9 +14,9 @@ on:
         default: "com.sahittojogot.app"
         type: string
       version_tag:
-        description: "Release Tag (e.g. v1.0.4)"
+        description: "Release Tag (e.g. v1.0.5)"
         required: false
-        default: "v1.0.4"
+        default: "v1.0.5"
         type: string
 
 permissions:
@@ -47,6 +47,7 @@ jobs:
           SDK_PATH="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
           echo "ANDROID_HOME=$SDK_PATH" >> "$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=$SDK_PATH" >> "$GITHUB_ENV"
+          echo "BUILD_TOOLS=$SDK_PATH/build-tools/34.0.0" >> "$GITHUB_ENV"
           export PATH="$SDK_PATH/cmdline-tools/latest/bin:$SDK_PATH/platform-tools:$PATH"
           yes | sdkmanager --licenses >/dev/null 2>&1 || true
           sdkmanager "platform-tools" "platforms;android-34" "build-tools;34.0.0"
@@ -98,24 +99,13 @@ jobs:
               compileSdk 34
               defaultConfig {
                   applicationId "${{ inputs.package_name || 'com.sahittojogot.app' }}"
-                  minSdk 23
+                  minSdk 21
                   targetSdk 34
-                  versionCode 4
-                  versionName "1.0.4"
-              }
-              signingConfigs {
-                  release {
-                      storeFile file("release.keystore")
-                      storePassword "sahitto123"
-                      keyAlias "sahitto"
-                      keyPassword "sahitto123"
-                      v1SigningEnabled true
-                      v2SigningEnabled true
-                  }
+                  versionCode 5
+                  versionName "1.0.5"
               }
               buildTypes {
                   release {
-                      signingConfig signingConfigs.release
                       minifyEnabled false
                   }
               }
@@ -213,14 +203,16 @@ jobs:
           }
           EOF
 
-      - name: Build & Sign Universal APK
+      - name: Build, Align & Sign Universal APK (v1+v2+v3)
         run: |
           set -e
           cd webview-app
-          keytool -genkeypair -v -keystore app/release.keystore -alias sahitto -keyalg RSA -keysize 2048 -validity 10000 -storepass sahitto123 -keypass sahitto123 -dname "CN=Sahitto Jogot, OU=App, O=Sahitto Jogot, L=Dhaka, ST=Dhaka, C=BD"
           gradle assembleRelease --no-daemon
+          keytool -genkeypair -v -keystore release.keystore -alias sahitto -keyalg RSA -keysize 2048 -validity 10000 -storepass sahitto123 -keypass sahitto123 -dname "CN=Sahitto Jogot, OU=App, O=Sahitto Jogot, L=Dhaka, ST=Dhaka, C=BD"
           mkdir -p ../dist-apk
-          cp app/build/outputs/apk/release/app-release.apk ../dist-apk/Sahitto-Jogot.apk
+          "$BUILD_TOOLS/zipalign" -f -p 4 app/build/outputs/apk/release/app-release-unsigned.apk ../dist-apk/aligned.apk
+          "$BUILD_TOOLS/apksigner" sign --ks release.keystore --ks-key-alias sahitto --ks-pass pass:sahitto123 --key-pass pass:sahitto123 --v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled true --out ../dist-apk/Sahitto-Jogot.apk ../dist-apk/aligned.apk
+          "$BUILD_TOOLS/apksigner" verify --verbose ../dist-apk/Sahitto-Jogot.apk
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
