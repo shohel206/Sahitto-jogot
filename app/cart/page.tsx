@@ -279,6 +279,9 @@ export default function CartPage() {
           title={buyingBook.title}
           price={buyingBook.price}
           onClose={() => setBuyingBook(null)}
+          onSuccess={() => {
+            removeFromCart(buyingBook.id);
+          }}
         />
       )}
 
