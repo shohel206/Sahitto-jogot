@@ -137,6 +137,20 @@ export default function AppMenuDrawer({
             >
               ✍️ লেখা প্রকাশ
             </Link>
+            <Link
+              href="/ebooks"
+              onClick={() => setOpen(false)}
+              style={{ color: "#f59e0b", textDecoration: "none", padding: "0.6rem", background: "#1e293b", borderRadius: "8px" }}
+            >
+              📚 ইবুক
+            </Link>
+            <Link
+              href="/ebooks/publish"
+              onClick={() => setOpen(false)}
+              style={{ color: "#fde68a", textDecoration: "none", padding: "0.6rem", background: "#1e293b", borderRadius: "8px" }}
+            >
+              📝 ইবুক প্রকাশ
+            </Link>
 
             {userEmail ? (
               <>
@@ -185,6 +199,21 @@ export default function AppMenuDrawer({
                       }}
                     >
                       📋 মতামত প্যানেল
+                    </Link>
+                    <Link
+                      href="/admin/ebook-orders"
+                      onClick={() => setOpen(false)}
+                      style={{
+                        color: "#86efac",
+                        textDecoration: "none",
+                        padding: "0.6rem",
+                        background: "rgba(34, 197, 94, 0.12)",
+                        border: "1px solid #22c55e",
+                        borderRadius: "8px",
+                        fontWeight: 700,
+                      }}
+                    >
+                      💳 ইবুক অর্ডার
                     </Link>
                   </>
                 )}
