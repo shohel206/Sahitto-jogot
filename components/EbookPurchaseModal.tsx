@@ -19,8 +19,8 @@ export default function EbookPurchaseModal({
   title,
   price,
   userId = null,
-  bkashNumber = "01XXXXXXXXX",
-  nagadNumber = "01XXXXXXXXX",
+  bkashNumber = "01857732876",
+  nagadNumber = "01683393796",
   onClose,
   onSuccess,
 }: EbookPurchaseModalProps) {
@@ -29,8 +29,21 @@ export default function EbookPurchaseModal({
   const [buyerContact, setBuyerContact] = useState("");
   const [senderNumber, setSenderNumber] = useState("");
   const [trxId, setTrxId] = useState("");
+  const [copied, setCopied] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [status, setStatus] = useState<{ type: "success" | "error"; text: string } | null>(null);
+
+  const activeNumber = paymentMethod === "bkash" ? bkashNumber : nagadNumber;
+
+  const handleCopyNumber = async () => {
+    try {
+      await navigator.clipboard?.writeText?.(activeNumber);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1800);
+    } catch {
+      setCopied(false);
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -65,7 +78,7 @@ export default function EbookPurchaseModal({
 
       setStatus({
         type: "success",
-        text: "পেমেন্ট তথ্য সফলভাবে জমা হয়েছে! অ্যাডমিন যাচাই করে Approve করলেই ইবুকটি আনলক হয়ে যাবে।",
+        text: "পেমেন্ট তথ্য জমা হয়েছে! আপনি Send Money যাচাই করে Approve করলেই লেখকের ড্যাশবোর্ডে টাকা জমা হবে।",
       });
       setSenderNumber("");
       setTrxId("");
@@ -87,7 +100,7 @@ export default function EbookPurchaseModal({
         position: "fixed",
         inset: 0,
         zIndex: 10000,
-        backgroundColor: "rgba(0,0,0,0.72)",
+        backgroundColor: "rgba(0,0,0,0.75)",
         display: "flex",
         alignItems: "center",
         justifyContent: "center",
@@ -104,7 +117,7 @@ export default function EbookPurchaseModal({
           padding: "20px",
           width: "100%",
           maxWidth: "430px",
-          boxShadow: "0 24px 48px rgba(0,0,0,0.5)",
+          boxShadow: "0 24px 48px rgba(0,0,0,0.55)",
         }}
       >
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "12px" }}>
@@ -122,7 +135,6 @@ export default function EbookPurchaseModal({
           বই: <strong>{title}</strong>
         </p>
 
-        {/* বিকাশ / নগদ সিলেক্ট */}
         <div style={{ display: "flex", gap: "8px", marginBottom: "12px" }}>
           <button
             type="button"
@@ -138,7 +150,7 @@ export default function EbookPurchaseModal({
               cursor: "pointer",
             }}
           >
-            বিকাশ (bKash)
+            বিকাশ (পার্সোনাল)
           </button>
           <button
             type="button"
@@ -154,10 +166,9 @@ export default function EbookPurchaseModal({
               cursor: "pointer",
             }}
           >
-            নগদ (Nagad)
+            নগদ (পার্সোনাল)
           </button>
         </div>
-
         {/* পেমেন্ট নম্বর নির্দেশনা */}
         <div
           style={{
@@ -169,10 +180,32 @@ export default function EbookPurchaseModal({
             color: "#fde68a",
             marginBottom: "14px",
             lineHeight: 1.5,
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+            gap: "10px",
           }}
         >
-          নিচের নম্বরে <strong>Send Money</strong> করে <strong>৳{price}</strong> পাঠান:<br />
-          {paymentMethod === "bkash" ? `বিকাশ নম্বর: ${bkashNumber}` : `নগদ নম্বর: ${nagadNumber}`}
+          <div>
+            নিচের নম্বরে <strong>Send Money</strong> করে <strong>৳{price}</strong> পাঠান:<br />
+            {paymentMethod === "bkash" ? `বিকাশ (পার্সোনাল): ${bkashNumber}` : `নগদ (পার্সোনাল): ${nagadNumber}`}
+          </div>
+          <button
+            type="button"
+            onClick={handleCopyNumber}
+            style={{
+              padding: "6px 10px",
+              borderRadius: "8px",
+              border: "1px solid #475569",
+              background: "#0f172a",
+              color: "#f8fafc",
+              fontSize: "12px",
+              cursor: "pointer",
+              whiteSpace: "nowrap",
+            }}
+          >
+            {copied ? "কপি হয়েছে" : "কপি"}
+          </button>
         </div>
 
         <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
