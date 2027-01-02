@@ -16,15 +16,37 @@ export async function GET() {
     return NextResponse.json({ error: "Database not configured" }, { status: 500 });
   }
 
+  // ডিসকাউন্ট কলামসহ কুয়েরি; কলাম না থাকলে পুরোনো কলাম দিয়ে ফলব্যাক
   const { data, error } = await supabase
     .from("ebooks")
-    .select("id, author_name, title, description, category, cover_url, is_paid, price, is_published, created_at")
+    .select(
+      "id, author_name, title, description, category, cover_url, is_paid, price, original_price, discount_percent, is_published, created_at"
+    )
     .eq("is_published", true)
     .order("created_at", { ascending: false })
     .limit(50);
 
   if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    const fallback = await supabase
+      .from("ebooks")
+      .select(
+        "id, author_name, title, description, category, cover_url, is_paid, price, is_published, created_at"
+      )
+      .eq("is_published", true)
+      .order("created_at", { ascending: false })
+      .limit(50);
+
+    if (fallback.error) {
+      return NextResponse.json({ error: fallback.error.message }, { status: 500 });
+    }
+
+    return NextResponse.json({
+      ebooks: (fallback.data || []).map((row) => ({
+        ...row,
+        original_price: null,
+        discount_percent: 0,
+      })),
+    });
   }
 
   return NextResponse.json({ ebooks: data || [] });
@@ -41,6 +63,13 @@ export async function POST(req: Request) {
     const cover_url = String(body?.cover_url || "").trim() || null;
     const is_paid = Boolean(body?.is_paid);
     const price = is_paid ? Math.max(0, Number(body?.price || 0)) : 0;
+    const discount_percent = is_paid
+      ? Math.min(90, Math.max(0, Math.round(Number(body?.discount_percent || 0))))
+      : 0;
+    const original_price =
+      is_paid && body?.original_price != null && Number(body.original_price) > 0
+        ? Number(body.original_price)
+        : null;
     const content = String(body?.content || "").trim();
     const author_id = body?.author_id || null;
 
@@ -56,21 +85,30 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Database not configured" }, { status: 500 });
     }
 
+    const insertPayload: Record<string, unknown> = {
+      author_id,
+      author_name,
+      title,
+      description: description || null,
+      category,
+      cover_url,
+      is_paid,
+      price,
+      content,
+      is_published: true,
+    };
+
+    if (is_paid) {
+      insertPayload.discount_percent = discount_percent;
+      if (original_price != null) {
+        insertPayload.original_price = original_price;
+      }
+    }
+
     const { data, error } = await supabase
       .from("ebooks")
-      .insert({
-        author_id,
-        author_name,
-        title,
-        description: description || null,
-        category,
-        cover_url,
-        is_paid,
-        price,
-        content,
-        is_published: true,
-      })
-      .select("id, title, is_paid, price")
+      .insert(insertPayload)
+      .select("id, title, is_paid, price, original_price, discount_percent")
       .single();
 
     if (error) {
