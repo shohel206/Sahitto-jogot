@@ -60,6 +60,7 @@ export default function EbooksPage() {
   const [cartIds, setCartIds] = useState<string[]>([]);
 
   // নিচে টান দিলে রিফ্রেশ (Pull-to-refresh) স্টেট
+  const [pullStartY, setPullStartY] = useState<number | null>(null);
   const [pullDistance, setPullDistance] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -912,6 +913,7 @@ export default function EbooksPage() {
               </div>
 
               {/* বইটি সম্পর্কে / সিনোপসিস */}
+              <div
                 style={{
                   background: "#020617",
                   border: "1px solid #1e293b",
