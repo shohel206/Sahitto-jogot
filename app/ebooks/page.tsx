@@ -468,9 +468,7 @@ export default function EbooksPage() {
                       >
                         {book.title}
                       </div>
-                    )}
-
-                    {/* কভারের ওপরের কমলা ব্যাজে কাটা মূল দাম ও নতুন দাম */}
+                    {/* কভারের ওপরের কমলা ব্যাজে নতুন দাম ও কাটা মূল দাম (বাংলা সংখ্যা + ডান পাশে ৳) */}
                     <span
                       style={{
                         position: "absolute",
@@ -491,11 +489,13 @@ export default function EbooksPage() {
                       {book.is_paid ? (
                         hasDiscount && rawOriginal != null && rawOriginal > currentPrice ? (
                           <>
-                            <del style={{ opacity: 0.85, fontWeight: 600 }}>৳{rawOriginal}</del>
-                            <span>৳{currentPrice}</span>
+                            <span>{currentPrice.toLocaleString("bn-BD")}৳</span>
+                            <del style={{ opacity: 0.85, fontWeight: 600 }}>
+                              {rawOriginal.toLocaleString("bn-BD")}৳
+                            </del>
                           </>
                         ) : (
-                          `৳${currentPrice}`
+                          `${currentPrice.toLocaleString("bn-BD")}৳`
                         )
                       ) : (
                         "ফ্রি"
