@@ -11,7 +11,7 @@ export default function BottomNav() {
   const items = [
     { href: "/", label: "শুরু", icon: "🏠" },
     { href: "/#trending", label: "ট্রেন্ডিং", icon: "🔥" },
-    { href: "/write", label: "লিখুন", icon: "✍️" },
+    { href: "/ebooks", label: "ব্রাউজ", icon: "📈" },
     { href: "/messages", label: "মেসেজ", icon: "💬" },
     { href: "/profile", label: "প্রোফাইল", icon: "👤" },
   ];
