@@ -36,6 +36,11 @@ jobs:
           distribution: "temurin"
           java-version: "17"
 
+      - name: Setup Gradle 8.7
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.7"
+
       - name: Configure Pre-installed Android SDK
         run: |
           set -e
@@ -74,7 +79,7 @@ jobs:
 
           cat <<EOF > webview-app/build.gradle
           plugins {
-              id "com.android.application" version "8.2.2" apply false
+              id "com.android.application" version "8.5.2" apply false
           }
           EOF
 
