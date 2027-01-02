@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import BottomNav from "@/components/BottomNav";
+import MyPublishedEbooksSection from "@/components/MyPublishedEbooksSection";
 
 interface MyBook {
   id: string;
@@ -61,16 +62,21 @@ export default function ProfilePage() {
       setUserId(user.id);
       setEmail(user.email ?? "");
       const meta = user.user_metadata ?? {};
-      setFullName(String(meta.full_name || meta.name || meta.username || ""));
+      const initialName = String(meta.full_name || meta.name || meta.username || "");
+      setFullName(initialName);
       setBio(String(meta.bio || ""));
       setAvatarUrl(meta.avatar_url ? String(meta.avatar_url) : null);
 
       const { data: prof } = await supabase
         .from("profiles")
-        .select("role")
+        .select("role, full_name, display_name")
         .eq("id", user.id)
         .maybeSingle();
       setRole(String(prof?.role || "user"));
+      const profName = String(prof?.full_name || prof?.display_name || "").trim();
+      if (profName && !initialName) {
+        setFullName(profName);
+      }
 
       const { data: booksData } = await supabase
         .from("books")
@@ -430,6 +436,21 @@ export default function ProfilePage() {
                       🔍 ছবি বড়ো করুন
                     </button>
                   )}
+                  <a
+                    href="#my-ebooks"
+                    style={{
+                      padding: "0.45rem 0.95rem",
+                      borderRadius: "999px",
+                      border: "1px solid #f59e0b",
+                      background: "rgba(245,158,11,0.16)",
+                      color: "#fbbf24",
+                      textDecoration: "none",
+                      fontWeight: 700,
+                      fontSize: "0.82rem",
+                    }}
+                  >
+                    📚 আমার প্রকাশিত ইবুকগুলো
+                  </a>
                 </div>
               </div>
 
@@ -593,6 +614,9 @@ export default function ProfilePage() {
                 </button>
               </form>
             )}
+
+            {/* আমার প্রকাশিত ইবুকগুলো ও ডিসকাউন্ট কন্ট্রোল */}
+            <MyPublishedEbooksSection userId={userId} authorName={fullName} />
 
             <section
               style={{
