@@ -59,7 +59,6 @@ export default function EbooksPage() {
   const [cartNotice, setCartNotice] = useState<string | null>(null);
   const [cartIds, setCartIds] = useState<string[]>([]);
 
-  // নিচে টান দিলে রিফ্রেশ (Pull-to-refresh) স্টেট
   const [pullStartY, setPullStartY] = useState<number | null>(null);
   const [pullDistance, setPullDistance] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
@@ -70,11 +69,14 @@ export default function EbooksPage() {
   const [senderNumber, setSenderNumber] = useState("");
   const [trxId, setTrxId] = useState("");
   const [submittingOrder, setSubmittingOrder] = useState(false);
-  const [orderStatus, setOrderStatus] = useState<{ type: "success" | "error"; text: string } | null>(null);
+  const [orderStatus, setOrderStatus] = useState<{
+    type: "success" | "error";
+    text: string;
+  } | null>(null);
 
   const syncCartIds = () => {
     try {
-      const raw = localStorage.getItem("sahitto_boijhuli_cart");
+      const raw = localStorage.getItem(CART_KEY);
       const list: EbookItem[] = raw ? JSON.parse(raw) : [];
       setCartIds(Array.isArray(list) ? list.map((item) => item.id) : []);
     } catch {
@@ -115,21 +117,24 @@ export default function EbooksPage() {
   };
 
   const handleGiftBook = (book: EbookItem) => {
-    setCartNotice(`🎁 “${book.title}” গিফট পাঠাতে এখনই কিনুন বাটনে ক্লিক করে বন্ধুর নম্বর/ইমেইল দিন।`);
+    setCartNotice(
+      `🎁 “${book.title}” গিফট পাঠাতে এখনই কিনুন বাটনে ক্লিক করে বন্ধুর নম্বর/ইমেইল দিন।`
+    );
     setTimeout(() => setCartNotice(null), 3200);
   };
 
   const handleReadSample = (book: EbookItem) => {
     const sampleContent = book.content
-      ? book.content.slice(0, 600) + (book.content.length > 600 ? "\n\n... (সম্পূর্ণ পড়তে বইটি কিনুন)" : "")
+      ? book.content.slice(0, 600) +
+        (book.content.length > 600 ? "\n\n... (সম্পূর্ণ পড়তে বইটি কিনুন)" : "")
       : `${book.description || "এই বইটির সংক্ষিপ্ত নমুনা।"}\n\n... (সম্পূর্ণ পড়তে বইটি কিনুন)`;
     setSelectedBook(null);
     setReadingBook({ ...book, content: sampleContent, is_paid: false });
   };
+
   const handleAddToBoijhuli = (book: EbookItem) => {
     try {
-      const key = "sahitto_boijhuli_cart";
-      const raw = localStorage.getItem(key);
+      const raw = localStorage.getItem(CART_KEY);
       const list: EbookItem[] = raw ? JSON.parse(raw) : [];
       const exists = list.some((item) => item.id === book.id);
 
@@ -154,7 +159,7 @@ export default function EbooksPage() {
         setCartNotice(`✅ "${book.title}" কার্টে যোগ হয়েছে!`);
       }
 
-      localStorage.setItem(key, JSON.stringify(nextList));
+      localStorage.setItem(CART_KEY, JSON.stringify(nextList));
       setCartIds(nextList.map((item) => item.id));
       window.dispatchEvent(new Event("storage"));
       setTimeout(() => setCartNotice(null), 2600);
@@ -595,28 +600,13 @@ export default function EbooksPage() {
                       {book.is_paid ? (
                         hasDiscount && rawOriginal != null && rawOriginal > currentPrice ? (
                           <>
-                            <span style={{ display: "inline-flex", alignItems: "flex-start", lineHeight: 1 }}>
-                              <span>{currentPrice.toLocaleString("bn-BD")}</span>
-                              <span style={{ fontSize: "0.68em", marginLeft: "1px", marginTop: "-0.1em" }}>৳</span>
-                            </span>
-                            <del
-                              style={{
-                                opacity: 0.85,
-                                fontWeight: 600,
-                                display: "inline-flex",
-                                alignItems: "flex-start",
-                                lineHeight: 1,
-                              }}
-                            >
-                              <span>{rawOriginal.toLocaleString("bn-BD")}</span>
-                              <span style={{ fontSize: "0.68em", marginLeft: "1px", marginTop: "-0.1em" }}>৳</span>
+                            <span>{currentPrice.toLocaleString("bn-BD")}৳</span>
+                            <del style={{ opacity: 0.85, fontWeight: 600 }}>
+                              {rawOriginal.toLocaleString("bn-BD")}৳
                             </del>
                           </>
                         ) : (
-                          <span style={{ display: "inline-flex", alignItems: "flex-start", lineHeight: 1 }}>
-                            <span>{currentPrice.toLocaleString("bn-BD")}</span>
-                            <span style={{ fontSize: "0.68em", marginLeft: "1px", marginTop: "-0.1em" }}>৳</span>
-                          </span>
+                          <span>{currentPrice.toLocaleString("bn-BD")}৳</span>
                         )
                       ) : (
                         "ফ্রি"
@@ -701,7 +691,15 @@ export default function EbooksPage() {
                 ✕
               </button>
 
-              <div style={{ display: "flex", flexDirection: "column", alignItems: "center", textAlign: "center", marginBottom: "14px" }}>
+              <div
+                style={{
+                  display: "flex",
+                  flexDirection: "column",
+                  alignItems: "center",
+                  textAlign: "center",
+                  marginBottom: "14px",
+                }}
+              >
                 <div
                   style={{
                     width: "130px",
@@ -733,41 +731,52 @@ export default function EbooksPage() {
                 <div style={{ fontSize: "14px", color: "#cbd5e1", marginBottom: "8px" }}>
                   {selectedBook.author_name}
                 </div>
-                <div style={{ display: "flex", gap: "6px", flexWrap: "wrap", justifyContent: "center", marginBottom: "8px" }}>
-                  <span style={{ padding: "3px 10px", borderRadius: "999px", background: "#fef3c7", color: "#78350f", fontSize: "11px", fontWeight: 700 }}>
+                <div
+                  style={{
+                    display: "flex",
+                    gap: "6px",
+                    flexWrap: "wrap",
+                    justifyContent: "center",
+                    marginBottom: "8px",
+                  }}
+                >
+                  <span
+                    style={{
+                      padding: "3px 10px",
+                      borderRadius: "999px",
+                      background: "#fef3c7",
+                      color: "#78350f",
+                      fontSize: "11px",
+                      fontWeight: 700,
+                    }}
+                  >
                     {selectedBook.category || "অন্যান্য"}
                   </span>
                 </div>
                 <div style={{ fontSize: "22px", fontWeight: 800, color: "#f8fafc" }}>
                   {selectedBook.is_paid ? (
                     <>
-                      <span style={{ display: "inline-flex", alignItems: "flex-start", lineHeight: 1 }}>
-                        <span>{Number(selectedBook.price || 0).toLocaleString("bn-BD")}</span>
-                        <span style={{ fontSize: "0.62em", marginLeft: "2px", marginTop: "0.02em" }}>৳</span>
-                      </span>
-                      {selectedBook.original_price != null && Number(selectedBook.original_price) > Number(selectedBook.price) && (
-                        <del
-                          style={{
-                            marginLeft: "8px",
-                            fontSize: "14px",
-                            color: "#94a3b8",
-                            fontWeight: 600,
-                            display: "inline-flex",
-                            alignItems: "flex-start",
-                            lineHeight: 1,
-                          }}
-                        >
-                          <span>{Number(selectedBook.original_price).toLocaleString("bn-BD")}</span>
-                          <span style={{ fontSize: "0.68em", marginLeft: "1px", marginTop: "-0.05em" }}>৳</span>
-                        </del>
-                      )}
+                      <span>{Number(selectedBook.price || 0).toLocaleString("bn-BD")}৳</span>
+                      {selectedBook.original_price != null &&
+                        Number(selectedBook.original_price) > Number(selectedBook.price) && (
+                          <del
+                            style={{
+                              marginLeft: "8px",
+                              fontSize: "14px",
+                              color: "#94a3b8",
+                              fontWeight: 600,
+                            }}
+                          >
+                            {Number(selectedBook.original_price).toLocaleString("bn-BD")}৳
+                          </del>
+                        )}
                     </>
                   ) : (
                     <span style={{ color: "#86efac", fontSize: "18px" }}>ফ্রি ইবুক</span>
                   )}
                 </div>
               </div>
-              {/* ৩টি আইকন অ্যাকশন: কার্টে যোগ করুন / কার্ট থেকে সরান, গিফট পাঠান, শেয়ার করুন */}
+
               <div
                 style={{
                   display: "grid",
@@ -843,7 +852,14 @@ export default function EbooksPage() {
                 </button>
               </div>
 
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px", marginBottom: "16px" }}>
+              <div
+                style={{
+                  display: "grid",
+                  gridTemplateColumns: "1fr 1fr",
+                  gap: "10px",
+                  marginBottom: "16px",
+                }}
+              >
                 <button
                   type="button"
                   onClick={() => {
@@ -912,7 +928,6 @@ export default function EbooksPage() {
                 )}
               </div>
 
-              {/* বইটি সম্পর্কে / সিনোপসিস */}
               <div
                 style={{
                   background: "#020617",
@@ -975,26 +990,49 @@ export default function EbooksPage() {
                 color: "#f8fafc",
               }}
             >
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "10px" }}>
+              <div
+                style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  marginBottom: "10px",
+                }}
+              >
                 <h2 style={{ margin: 0, fontSize: "18px", color: "#f59e0b" }}>
                   ইবুক কিনুন (৳{buyingBook.price})
                 </h2>
                 <button
                   type="button"
                   onClick={() => setBuyingBook(null)}
-                  style={{ background: "transparent", border: "none", color: "#94a3b8", fontSize: "20px", cursor: "pointer" }}
+                  style={{
+                    background: "transparent",
+                    border: "none",
+                    color: "#94a3b8",
+                    fontSize: "20px",
+                    cursor: "pointer",
+                  }}
                 >
                   ✕
                 </button>
               </div>
               <p style={{ margin: "0 0 12px", fontSize: "13px", color: "#fde68a" }}>
-                বিকাশ (পার্সোনাল): <strong>01857732876</strong> • নগদ (পার্সোনাল): <strong>01683393796</strong>
+                বিকাশ (পার্সোনাল): <strong>01857732876</strong> • নগদ (পার্সোনাল):{" "}
+                <strong>01683393796</strong>
               </p>
-              <form onSubmit={handleFallbackOrderSubmit} style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+              <form
+                onSubmit={handleFallbackOrderSubmit}
+                style={{ display: "flex", flexDirection: "column", gap: "10px" }}
+              >
                 <select
                   value={paymentMethod}
                   onChange={(e) => setPaymentMethod(e.target.value as "bkash" | "nagad")}
-                  style={{ padding: "10px", borderRadius: "10px", border: "1px solid #334155", background: "#020617", color: "#f8fafc" }}
+                  style={{
+                    padding: "10px",
+                    borderRadius: "10px",
+                    border: "1px solid #334155",
+                    background: "#020617",
+                    color: "#f8fafc",
+                  }}
                 >
                   <option value="bkash">বিকাশ (01857732876)</option>
                   <option value="nagad">নগদ (01683393796)</option>
@@ -1005,7 +1043,13 @@ export default function EbooksPage() {
                   value={buyerName}
                   onChange={(e) => setBuyerName(e.target.value)}
                   required
-                  style={{ padding: "10px", borderRadius: "10px", border: "1px solid #334155", background: "#020617", color: "#f8fafc" }}
+                  style={{
+                    padding: "10px",
+                    borderRadius: "10px",
+                    border: "1px solid #334155",
+                    background: "#020617",
+                    color: "#f8fafc",
+                  }}
                 />
                 <input
                   type="text"
@@ -1013,7 +1057,13 @@ export default function EbooksPage() {
                   value={buyerContact}
                   onChange={(e) => setBuyerContact(e.target.value)}
                   required
-                  style={{ padding: "10px", borderRadius: "10px", border: "1px solid #334155", background: "#020617", color: "#f8fafc" }}
+                  style={{
+                    padding: "10px",
+                    borderRadius: "10px",
+                    border: "1px solid #334155",
+                    background: "#020617",
+                    color: "#f8fafc",
+                  }}
                 />
                 <input
                   type="text"
@@ -1021,7 +1071,13 @@ export default function EbooksPage() {
                   value={senderNumber}
                   onChange={(e) => setSenderNumber(e.target.value)}
                   required
-                  style={{ padding: "10px", borderRadius: "10px", border: "1px solid #334155", background: "#020617", color: "#f8fafc" }}
+                  style={{
+                    padding: "10px",
+                    borderRadius: "10px",
+                    border: "1px solid #334155",
+                    background: "#020617",
+                    color: "#f8fafc",
+                  }}
                 />
                 <input
                   type="text"
@@ -1029,7 +1085,13 @@ export default function EbooksPage() {
                   value={trxId}
                   onChange={(e) => setTrxId(e.target.value)}
                   required
-                  style={{ padding: "10px", borderRadius: "10px", border: "1px solid #334155", background: "#020617", color: "#f8fafc" }}
+                  style={{
+                    padding: "10px",
+                    borderRadius: "10px",
+                    border: "1px solid #334155",
+                    background: "#020617",
+                    color: "#f8fafc",
+                  }}
                 />
                 {orderStatus && (
                   <div
@@ -1037,7 +1099,10 @@ export default function EbooksPage() {
                       padding: "10px",
                       borderRadius: "10px",
                       fontSize: "13px",
-                      background: orderStatus.type === "success" ? "rgba(34,197,94,0.15)" : "rgba(239,68,68,0.15)",
+                      background:
+                        orderStatus.type === "success"
+                          ? "rgba(34,197,94,0.15)"
+                          : "rgba(239,68,68,0.15)",
                       color: orderStatus.type === "success" ? "#86efac" : "#fca5a5",
                     }}
                   >
@@ -1047,7 +1112,15 @@ export default function EbooksPage() {
                 <button
                   type="submit"
                   disabled={submittingOrder}
-                  style={{ padding: "11px", borderRadius: "10px", border: "none", background: "#f59e0b", color: "#0f172a", fontWeight: 700, cursor: "pointer" }}
+                  style={{
+                    padding: "11px",
+                    borderRadius: "10px",
+                    border: "none",
+                    background: "#f59e0b",
+                    color: "#0f172a",
+                    fontWeight: 700,
+                    cursor: "pointer",
+                  }}
                 >
                   {submittingOrder ? "জমা হচ্ছে..." : "পেমেন্ট তথ্য জমা দিন"}
                 </button>
