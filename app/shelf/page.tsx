@@ -46,21 +46,24 @@ export default function ShelfPage() {
         }
 
         const email = user.email || "";
+        const phone = user.phone || String(user.user_metadata?.phone || "");
         const name = String(
           user.user_metadata?.full_name ||
             user.user_metadata?.name ||
             email.split("@")[0] ||
+            phone ||
             "সাহিত্য জগৎ পাঠক"
         );
 
         if (active) {
-          setUserEmail(email);
+          setUserEmail(email || phone || "logged-in");
           setUserLabel(name);
         }
 
         const params = new URLSearchParams();
         params.set("user_id", user.id);
         if (email) params.set("email", email);
+        if (phone) params.set("phone", phone);
 
         const res = await fetch(`/api/ebooks/shelf?${params.toString()}`, {
           cache: "no-store",
