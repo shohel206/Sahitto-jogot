@@ -82,6 +82,16 @@ export default function AuthorDashboardPanel() {
       return;
     }
 
+    if (numAmount < 500) {
+      setMessage({ type: "error", text: "সর্বনিম্ন উইথড্র পরিমাণ ৳৫০০।" });
+      return;
+    }
+
+    if (numAmount > 20000) {
+      setMessage({ type: "error", text: "সর্বোচ্চ উইথড্র পরিমাণ ৳২০,০০০।" });
+      return;
+    }
+
     if (numAmount > summary.availableBalance) {
       setMessage({
         type: "error",
@@ -168,7 +178,7 @@ export default function AuthorDashboardPanel() {
       </div>
 
       <form onSubmit={handleWithdraw} style={{ ...cardStyle, marginBottom: "20px", display: "grid", gap: "10px" }}>
-        <strong style={{ color: "#fde68a", fontSize: "15px" }}>💸 টাকা উইথড্র করুন</strong>
+        <strong style={{ color: "#fde68a", fontSize: "15px" }}>💸 টাকা উইথড্র করুন (সর্বনিম্ন ৳৫০০, সর্বোচ্চ ৳২০,০০০)</strong>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))", gap: "10px" }}>
           <select
             value={paymentMethod}
@@ -188,8 +198,9 @@ export default function AuthorDashboardPanel() {
           />
           <input
             type="number"
-            min="1"
-            placeholder="টাকার পরিমাণ"
+            min="500"
+            max="20000"
+            placeholder="টাকার পরিমাণ (৫০০ - ২০০০০)"
             value={amount}
             onChange={(e) => setAmount(e.target.value)}
             required
