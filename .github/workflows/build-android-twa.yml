@@ -94,4 +94,145 @@ jobs:
               id "com.android.application"
           }
           android {
-              namespace "com.sahittojogot.app
+              namespace "com.sahittojogot.app"
+              compileSdk 34
+              defaultConfig {
+                  applicationId "${{ inputs.package_name || 'com.sahittojogot.app' }}"
+                  minSdk 23
+                  targetSdk 34
+                  versionCode 4
+                  versionName "1.0.4"
+              }
+              signingConfigs {
+                  release {
+                      storeFile file("release.keystore")
+                      storePassword "sahitto123"
+                      keyAlias "sahitto"
+                      keyPassword "sahitto123"
+                      v1SigningEnabled true
+                      v2SigningEnabled true
+                  }
+              }
+              buildTypes {
+                  release {
+                      signingConfig signingConfigs.release
+                      minifyEnabled false
+                  }
+              }
+              compileOptions {
+                  sourceCompatibility JavaVersion.VERSION_17
+                  targetCompatibility JavaVersion.VERSION_17
+              }
+          }
+          dependencies {
+              implementation "androidx.appcompat:appcompat:1.6.1"
+          }
+          EOF
+
+          cat <<EOF > webview-app/app/src/main/AndroidManifest.xml
+          <?xml version="1.0" encoding="utf-8"?>
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+              <uses-permission android:name="android.permission.INTERNET" />
+              <application
+                  android:allowBackup="true"
+                  android:icon="@drawable/ic_launcher"
+                  android:roundIcon="@drawable/ic_launcher"
+                  android:label="@string/app_name"
+                  android:usesCleartextTraffic="true"
+                  android:theme="@style/Theme.AppCompat.Light.NoActionBar">
+                  <activity
+                      android:name=".MainActivity"
+                      android:exported="true"
+                      android:configChanges="orientation|screenSize|keyboardHidden">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN" />
+                          <category android:name="android.intent.category.LAUNCHER" />
+                      </intent-filter>
+                  </activity>
+              </application>
+          </manifest>
+          EOF
+
+          cat <<EOF > webview-app/app/src/main/res/drawable/ic_launcher.xml
+          <vector xmlns:android="http://schemas.android.com/apk/res/android"
+              android:width="108dp"
+              android:height="108dp"
+              android:viewportWidth="108"
+              android:viewportHeight="108">
+              <path
+                  android:fillColor="#0F172A"
+                  android:pathData="M0,0h108v108h-108z" />
+              <path
+                  android:fillColor="#F59E0B"
+                  android:pathData="M34,30h40c4.4,0 8,3.6 8,8v32c0,4.4 -3.6,8 -8,8h-40c-4.4,0 -8,-3.6 -8,-8v-32c0,-4.4 3.6,-8 8,-8zM38,42v4h32v-4h-32zM38,52v4h32v-4h-32zM38,62v4h20v-4h-20z" />
+          </vector>
+          EOF
+
+          cat <<EOF > webview-app/app/src/main/res/values/strings.xml
+          <resources>
+              <string name="app_name">${{ inputs.app_name || 'Sahitto Jogot' }}</string>
+          </resources>
+          EOF
+
+          cat <<EOF > webview-app/app/src/main/java/com/sahittojogot/app/MainActivity.java
+          package com.sahittojogot.app;
+
+          import android.annotation.SuppressLint;
+          import android.os.Bundle;
+          import android.webkit.WebSettings;
+          import android.webkit.WebView;
+          import android.webkit.WebViewClient;
+          import androidx.appcompat.app.AppCompatActivity;
+
+          public class MainActivity extends AppCompatActivity {
+              private WebView webView;
+
+              @SuppressLint("SetJavaScriptEnabled")
+              @Override
+              protected void onCreate(Bundle savedInstanceState) {
+                  super.onCreate(savedInstanceState);
+                  webView = new WebView(this);
+                  setContentView(webView);
+                  WebSettings settings = webView.getSettings();
+                  settings.setJavaScriptEnabled(true);
+                  settings.setDomStorageEnabled(true);
+                  settings.setLoadWithOverviewMode(true);
+                  settings.setUseWideViewPort(true);
+                  webView.setWebViewClient(new WebViewClient());
+                  webView.loadUrl("https://sahitto-jogot.vercel.app");
+              }
+
+              @Override
+              public void onBackPressed() {
+                  if (webView.canGoBack()) {
+                      webView.goBack();
+                  } else {
+                      super.onBackPressed();
+                  }
+              }
+          }
+          EOF
+
+      - name: Build & Sign Universal APK
+        run: |
+          set -e
+          cd webview-app
+          keytool -genkeypair -v -keystore app/release.keystore -alias sahitto -keyalg RSA -keysize 2048 -validity 10000 -storepass sahitto123 -keypass sahitto123 -dname "CN=Sahitto Jogot, OU=App, O=Sahitto Jogot, L=Dhaka, ST=Dhaka, C=BD"
+          gradle assembleRelease --no-daemon
+          mkdir -p ../dist-apk
+          cp app/build/outputs/apk/release/app-release.apk ../dist-apk/Sahitto-Jogot.apk
+
+      - name: Upload APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: sahitto-jogot-apk
+          path: dist-apk/Sahitto-Jogot.apk
+
+      - name: Publish APK to GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ inputs.version_tag }}
+          name: Sahitto Jogot ${{ inputs.version_tag }}
+          files: dist-apk/Sahitto-Jogot.apk
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
