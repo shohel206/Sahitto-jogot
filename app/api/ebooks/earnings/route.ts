@@ -120,6 +120,13 @@ export async function POST(req: Request) {
       );
     }
 
+    if (amount < 500 || amount > 20000) {
+      return NextResponse.json(
+        { error: "উইথড্র পরিমাণ সর্বনিম্ন ৳৫০০ এবং সর্বোচ্চ ৳২০,০০০ হতে হবে।" },
+        { status: 400 }
+      );
+    }
+
     const supabase = getSupabase();
     if (!supabase) {
       return NextResponse.json({ error: "Database not configured" }, { status: 500 });
