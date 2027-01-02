@@ -77,24 +77,110 @@ export default function PublishEbookPage() {
       const ctx = canvas.getContext("2d");
       if (!ctx) throw new Error("Canvas তৈরি করা যায়নি।");
 
+      const combinedText = `${title} ${description} ${category}`.toLowerCase();
+      const seedText = `${title}|${category}`;
+      let hash = 0;
+      for (let i = 0; i < seedText.length; i++) {
+        hash = (hash * 31 + seedText.charCodeAt(i)) % 100000;
+      }
+
       const grad = ctx.createLinearGradient(0, 0, canvas.width, canvas.height);
       grad.addColorStop(0, palette.bgTop);
       grad.addColorStop(1, palette.bgBottom);
       ctx.fillStyle = grad;
       ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-      const seedText = `${title}|${description}|${category}`;
-      let hash = 0;
-      for (let i = 0; i < seedText.length; i++) {
-        hash = (hash * 31 + seedText.charCodeAt(i)) % 100000;
+      // থিমভিত্তিক ভিজ্যুয়াল আর্ট (গল্পের প্যারাগ্রাফের বদলে প্রতীক ও দৃশ্য)
+      ctx.save();
+      if (
+        combinedText.includes("রাত") ||
+        combinedText.includes("চাঁদ") ||
+        combinedText.includes("জোনাকি") ||
+        combinedText.includes("তারা")
+      ) {
+        const moonX = 610;
+        const moonY = 230;
+        const moonGlow = ctx.createRadialGradient(moonX, moonY, 15, moonX, moonY, 170);
+        moonGlow.addColorStop(0, "rgba(254, 240, 138, 0.35)");
+        moonGlow.addColorStop(1, "transparent");
+        ctx.fillStyle = moonGlow;
+        ctx.beginPath();
+        ctx.arc(moonX, moonY, 170, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = "#fef08a";
+        ctx.beginPath();
+        ctx.arc(moonX, moonY, 54, 0, Math.PI * 2);
+        ctx.fill();
       }
-      const orbX = 180 + (hash % 440);
-      const orbY = 260 + ((hash * 7) % 420);
-      const radial = ctx.createRadialGradient(orbX, orbY, 20, orbX, orbY, 340);
-      radial.addColorStop(0, palette.glow);
-      radial.addColorStop(1, "transparent");
-      ctx.fillStyle = radial;
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      if (combinedText.includes("জাল") || category === "ছোটগল্প") {
+        ctx.strokeStyle = palette.glow;
+        ctx.lineWidth = 2;
+        for (let x = 70; x < canvas.width - 70; x += 48) {
+          ctx.beginPath();
+          ctx.moveTo(x, 420);
+          ctx.quadraticCurveTo(x + 24, 540, x, 760);
+          ctx.stroke();
+        }
+        for (let y = 440; y < 780; y += 44) {
+          ctx.beginPath();
+          ctx.moveTo(70, y);
+          ctx.quadraticCurveTo(canvas.width / 2, y + 26, canvas.width - 70, y);
+          ctx.stroke();
+        }
+      } else if (category === "ভ্রমণ") {
+        ctx.fillStyle = palette.glow;
+        ctx.beginPath();
+        ctx.arc(400, 560, 120, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = "rgba(15, 23, 42, 0.65)";
+        ctx.beginPath();
+        ctx.moveTo(60, 860);
+        ctx.lineTo(260, 590);
+        ctx.lineTo(440, 760);
+        ctx.lineTo(610, 540);
+        ctx.lineTo(740, 860);
+        ctx.closePath();
+        ctx.fill();
+      } else if (category === "ইসলামিক") {
+        ctx.strokeStyle = palette.glow;
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.arc(400, 650, 210, Math.PI, 0);
+        ctx.lineTo(610, 860);
+        ctx.lineTo(190, 860);
+        ctx.closePath();
+        ctx.stroke();
+      } else if (category === "কবিতা") {
+        for (let r = 90; r <= 230; r += 46) {
+          ctx.strokeStyle = palette.glow;
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(400, 620, r, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+      } else {
+        const orbX = 200 + (hash % 400);
+        const orbY = 540 + ((hash * 7) % 220);
+        const radial = ctx.createRadialGradient(orbX, orbY, 20, orbX, orbY, 300);
+        radial.addColorStop(0, palette.glow);
+        radial.addColorStop(1, "transparent");
+        ctx.fillStyle = radial;
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        ctx.strokeStyle = palette.glow;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(400, 470);
+        ctx.lineTo(540, 630);
+        ctx.lineTo(400, 790);
+        ctx.lineTo(260, 630);
+        ctx.closePath();
+        ctx.stroke();
+      }
+      ctx.restore();
 
       ctx.strokeStyle = palette.accent;
       ctx.lineWidth = 4;
@@ -106,39 +192,28 @@ export default function PublishEbookPage() {
       ctx.fillText(`✦ ${category} ✦`, canvas.width / 2, 130);
 
       ctx.fillStyle = "#f8fafc";
-      ctx.font = "bold 62px sans-serif";
+      ctx.font = "bold 68px sans-serif";
       const titleLines = wrapCanvasText(ctx, title.trim() || "শিরোনামহীন ইবুক", 660, 3);
-      let yPos = 280;
+      let yPos = 290;
       for (const line of titleLines) {
         ctx.fillText(line, canvas.width / 2, yPos);
-        yPos += 84;
+        yPos += 90;
       }
 
       ctx.strokeStyle = palette.accent;
       ctx.lineWidth = 3;
       ctx.beginPath();
-      ctx.moveTo(260, yPos + 10);
-      ctx.lineTo(540, yPos + 10);
+      ctx.moveTo(260, yPos + 16);
+      ctx.lineTo(540, yPos + 16);
       ctx.stroke();
 
-      if (description.trim()) {
-        ctx.fillStyle = "#e2e8f0";
-        ctx.font = "30px sans-serif";
-        const descLines = wrapCanvasText(ctx, description.trim(), 640, 5);
-        let descY = yPos + 82;
-        for (const line of descLines) {
-          ctx.fillText(line, canvas.width / 2, descY);
-          descY += 46;
-        }
-      }
-
       ctx.fillStyle = palette.accent;
-      ctx.font = "bold 34px sans-serif";
-      ctx.fillText(authorName.trim() || "সাহিত্য জগৎ লেখক", canvas.width / 2, canvas.height - 120);
+      ctx.font = "bold 36px sans-serif";
+      ctx.fillText(authorName.trim() || "সাহিত্য জগৎ লেখক", canvas.width / 2, canvas.height - 125);
 
       ctx.fillStyle = "#94a3b8";
       ctx.font = "22px sans-serif";
-      ctx.fillText("সাহিত্য জগৎ ইবুক", canvas.width / 2, canvas.height - 72);
+      ctx.fillText("সাহিত্য জগৎ ইবুক", canvas.width / 2, canvas.height - 74);
 
       const blob = await new Promise<Blob | null>((resolve) =>
         canvas.toBlob((b) => resolve(b), "image/png")
