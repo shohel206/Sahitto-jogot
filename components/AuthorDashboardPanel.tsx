@@ -57,9 +57,6 @@ export default function AuthorDashboardPanel() {
   const [savingBookId, setSavingBookId] = useState<string | null>(null);
   const [salesHistory, setSalesHistory] = useState<SaleItem[]>([]);
   const [withdrawals, setWithdrawals] = useState<WithdrawalItem[]>([]);
-  const [myEbooks, setMyEbooks] = useState<AuthorEbook[]>([]);
-  const [discountDrafts, setDiscountDrafts] = useState<Record<string, string>>({});
-  const [savingBookId, setSavingBookId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
   const [paymentMethod, setPaymentMethod] = useState<"bkash" | "nagad">("bkash");
@@ -248,7 +245,6 @@ export default function AuthorDashboardPanel() {
         </div>
       </div>
 
-      {/* প্রকাশিত বইয়ে ডিসকাউন্ট দেওয়া বা বন্ধ করার সেকশন */}
       <div style={{ ...cardStyle, marginBottom: "20px" }}>
         <h3 style={{ margin: "0 0 10px 0", fontSize: "15px", color: "#fde68a" }}>
           🏷️ আমার প্রকাশিত ইবুকে ডিসকাউন্ট দিন (০% দিলে ডিসকাউন্ট বন্ধ হবে)
