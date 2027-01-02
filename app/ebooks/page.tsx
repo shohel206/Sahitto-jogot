@@ -59,12 +59,6 @@ export default function EbooksPage() {
     );
   }
 
-  const filteredBooks = ebooks.filter((book) => {
-    if (activeTab === "paid") return book.is_paid;
-    if (activeTab === "free") return !book.is_paid;
-    return true;
-  });
-
   return (
     <main style={{ maxWidth: "1020px", margin: "0 auto", padding: "20px 14px", color: "#f8fafc" }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "12px", marginBottom: "14px", flexWrap: "wrap" }}>
