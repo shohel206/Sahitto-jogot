@@ -13,6 +13,16 @@ interface Summary {
   availableBalance: number;
 }
 
+interface AuthorEbook {
+  id: string;
+  title: string;
+  author_name: string;
+  price: number;
+  original_price?: number | null;
+  discount_percent?: number;
+  is_paid: boolean;
+}
+
 interface SaleItem {
   id: string;
   ebook_title: string;
@@ -42,8 +52,14 @@ export default function AuthorDashboardPanel() {
     withdrawnOrLocked: 0,
     availableBalance: 0,
   });
+  const [myEbooks, setMyEbooks] = useState<AuthorEbook[]>([]);
+  const [discountDrafts, setDiscountDrafts] = useState<Record<string, string>>({});
+  const [savingBookId, setSavingBookId] = useState<string | null>(null);
   const [salesHistory, setSalesHistory] = useState<SaleItem[]>([]);
   const [withdrawals, setWithdrawals] = useState<WithdrawalItem[]>([]);
+  const [myEbooks, setMyEbooks] = useState<AuthorEbook[]>([]);
+  const [discountDrafts, setDiscountDrafts] = useState<Record<string, string>>({});
+  const [savingBookId, setSavingBookId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
   const [paymentMethod, setPaymentMethod] = useState<"bkash" | "nagad">("bkash");
@@ -59,13 +75,29 @@ export default function AuthorDashboardPanel() {
     setLoading(true);
     try {
       const q = encodeURIComponent(name.trim());
-      const res = await fetch(`/api/ebooks/earnings?author_name=${q}`, { cache: "no-store" });
-      const data = await res.json();
-      if (res.ok) {
+      const [earningsRes, ebooksRes] = await Promise.all([
+        fetch(`/api/ebooks/earnings?author_name=${q}`, { cache: "no-store" }),
+        fetch("/api/ebooks", { cache: "no-store" }),
+      ]);
+      const data = await earningsRes.json();
+      if (earningsRes.ok) {
         setSummary(data.summary);
         setSalesHistory(data.salesHistory || []);
         setWithdrawals(data.withdrawals || []);
       }
+
+      const ebooksData = await ebooksRes.json().catch(() => ({}));
+      const list: AuthorEbook[] = Array.isArray(ebooksData.ebooks) ? ebooksData.ebooks : [];
+      const filtered = name.trim()
+        ? list.filter((b) => String(b.author_name || "").trim() === name.trim())
+        : list;
+
+      setMyEbooks(filtered);
+      const drafts: Record<string, string> = {};
+      for (const b of filtered) {
+        drafts[b.id] = String(b.discount_percent ?? 0);
+      }
+      setDiscountDrafts(drafts);
     } finally {
       setLoading(false);
     }
@@ -74,6 +106,42 @@ export default function AuthorDashboardPanel() {
   useEffect(() => {
     loadEarnings("সোহেল রানা");
   }, []);
+
+  const handleSaveDiscount = async (ebook: AuthorEbook) => {
+    setMessage(null);
+    const percent = Number(discountDrafts[ebook.id] ?? 0);
+    if (!Number.isFinite(percent) || percent < 0 || percent > 90) {
+      setMessage({ type: "error", text: "ডিসকাউন্ট ০% থেকে ৯০%-এর মধ্যে দিন।" });
+      return;
+    }
+
+    setSavingBookId(ebook.id);
+    try {
+      const res = await fetch(`/api/ebooks/${encodeURIComponent(ebook.id)}/discount`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          author_name: authorName.trim(),
+          discount_percent: percent,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data?.error || "ডিসকাউন্ট আপডেট করা যায়নি।");
+
+      setMessage({
+        type: "success",
+        text: `✅ "${ebook.title}"-এর ডিসকাউন্ট আপডেট হয়েছে (নতুন দাম: ৳${data.ebook?.price})।`,
+      });
+      await loadEarnings(authorName);
+    } catch (err) {
+      setMessage({
+        type: "error",
+        text: err instanceof Error ? err.message : "ডিসকাউন্ট সেভ করা যায়নি।",
+      });
+    } finally {
+      setSavingBookId(null);
+    }
+  };
 
   const handleWithdraw = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -178,6 +246,94 @@ export default function AuthorDashboardPanel() {
           <div style={{ fontSize: "12px", color: "#94a3b8" }}>উইথড্র / লকড</div>
           <div style={{ fontSize: "22px", fontWeight: 700, color: "#cbd5e1", marginTop: "4px" }}>৳{summary.withdrawnOrLocked}</div>
         </div>
+      </div>
+
+      {/* প্রকাশিত বইয়ে ডিসকাউন্ট দেওয়া বা বন্ধ করার সেকশন */}
+      <div style={{ ...cardStyle, marginBottom: "20px" }}>
+        <h3 style={{ margin: "0 0 10px 0", fontSize: "15px", color: "#fde68a" }}>
+          🏷️ আমার প্রকাশিত ইবুকে ডিসকাউন্ট দিন (০% দিলে ডিসকাউন্ট বন্ধ হবে)
+        </h3>
+        {loading ? (
+          <p style={{ color: "#94a3b8", fontSize: "13px" }}>বইগুলো লোড হচ্ছে...</p>
+        ) : myEbooks.length === 0 ? (
+          <p style={{ color: "#94a3b8", fontSize: "13px" }}>এই লেখকের নামে কোনো ইবুক পাওয়া যায়নি।</p>
+        ) : (
+          <div style={{ display: "grid", gap: "10px" }}>
+            {myEbooks.map((book) => (
+              <div
+                key={book.id}
+                style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  flexWrap: "wrap",
+                  gap: "10px",
+                  padding: "10px 12px",
+                  borderRadius: "10px",
+                  background: "#0f172a",
+                  border: "1px solid #1e293b",
+                }}
+              >
+                <div>
+                  <strong style={{ fontSize: "14px" }}>{book.title}</strong>
+                  <div style={{ fontSize: "12px", color: "#94a3b8", marginTop: "2px" }}>
+                    {book.is_paid ? (
+                      <>
+                        বর্তমান দাম: <strong style={{ color: "#fbbf24" }}>৳{book.price}</strong>
+                        {book.original_price != null && Number(book.original_price) > Number(book.price) && (
+                          <> (মূল: <del>৳{book.original_price}</del>)</>
+                        )}
+                      </>
+                    ) : (
+                      <span style={{ color: "#86efac" }}>ফ্রি ইবুক</span>
+                    )}
+                  </div>
+                </div>
+
+                {book.is_paid && (
+                  <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
+                    <input
+                      type="number"
+                      min="0"
+                      max="90"
+                      value={discountDrafts[book.id] ?? "0"}
+                      onChange={(e) =>
+                        setDiscountDrafts((prev) => ({ ...prev, [book.id]: e.target.value }))
+                      }
+                      style={{
+                        width: "84px",
+                        padding: "7px 9px",
+                        borderRadius: "8px",
+                        border: "1px solid #334155",
+                        background: "#020617",
+                        color: "#f8fafc",
+                        fontSize: "13px",
+                      }}
+                    />
+                    <span style={{ fontSize: "12px", color: "#94a3b8" }}>%</span>
+                    <button
+                      type="button"
+                      disabled={savingBookId === book.id}
+                      onClick={() => handleSaveDiscount(book)}
+                      style={{
+                        padding: "7px 12px",
+                        borderRadius: "8px",
+                        border: "none",
+                        background: "#f59e0b",
+                        color: "#0f172a",
+                        fontWeight: 700,
+                        fontSize: "12px",
+                        cursor: "pointer",
+                      }}
+                    >
+                      {savingBookId === book.id ? "সেভ হচ্ছে..." : "সেভ করুন"}
+                    </button>
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
       </div>
 
       <form onSubmit={handleWithdraw} style={{ ...cardStyle, marginBottom: "20px", display: "grid", gap: "10px" }}>
