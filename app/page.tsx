@@ -63,7 +63,6 @@ export default function HomePage() {
   const [page, setPage] = useState(0);
   const [booksError, setBooksError] = useState<string | null>(null);
 
-  // নিচে টান দিলে রিফ্রেশ (Pull-to-Refresh) স্টেট
   const [pullStartY, setPullStartY] = useState<number | null>(null);
   const [pullDistance, setPullDistance] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
@@ -98,7 +97,7 @@ export default function HomePage() {
         .limit(5);
       setTrendingBooks((data as Book[]) ?? []);
     } catch {
-      // ট্রেন্ডিং লোড ব্যর্থ হলে আগের স্টেট রাখা হবে
+      // ignore
     }
   }
 
@@ -149,7 +148,7 @@ export default function HomePage() {
         await navigator.clipboard.writeText(`${text} ${url}`);
       }
     } catch {
-      // ইউজার শেয়ার বাতিল করলে কিছু করার নেই
+      // ignore
     }
   }
 
@@ -373,8 +372,8 @@ export default function HomePage() {
             }}
           >
             <Link
-              href="/shelf"
-              aria-label="বইঝুলি কার্ট"
+              href="/cart"
+              aria-label="কার্ট"
               style={{
                 position: "relative",
                 display: "inline-flex",
@@ -448,7 +447,6 @@ export default function HomePage() {
             <InstallButton />
           </div>
 
-          {/* বইটই স্টাইল রাউন্ডেড সার্চ বার */}
           <div style={{ marginBottom: "1rem" }}>
             <input
               type="search"
@@ -469,7 +467,6 @@ export default function HomePage() {
             />
           </div>
 
-          {/* ফিচার্ড ব্যানার / প্রোমো কার্ড */}
           <div
             style={{
               marginBottom: "1.25rem",
@@ -511,7 +508,6 @@ export default function HomePage() {
             </Link>
           </div>
 
-          {/* বইটই স্টাইল ট্রেন্ডিং র‍্যাংকিং লিস্ট (১, ২, ৩...) */}
           {trendingBooks.length > 0 && !searchQuery.trim() && (
             <div
               id="trending"
