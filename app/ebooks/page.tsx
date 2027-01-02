@@ -32,6 +32,8 @@ type BrowseTab =
 
 type AllSubFilter = "all" | "paid" | "free";
 
+const CART_KEY = "sahitto_boijhuli_cart";
+
 const TABS: Array<{ key: BrowseTab; label: string }> = [
   { key: "all", label: "সব ইবুক" },
   { key: "weekly", label: "সপ্তাহে জনপ্রিয়" },
@@ -55,13 +57,12 @@ export default function EbooksPage() {
   const [buyingBook, setBuyingBook] = useState<EbookItem | null>(null);
   const [modalError, setModalError] = useState(false);
   const [cartNotice, setCartNotice] = useState<string | null>(null);
+  const [cartIds, setCartIds] = useState<string[]>([]);
 
   // নিচে টান দিলে রিফ্রেশ (Pull-to-refresh) স্টেট
-  const [pullStartY, setPullStartY] = useState<number | null>(null);
   const [pullDistance, setPullDistance] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
 
-  // ফলব্যাক পেমেন্ট ফর্ম স্টেট
   const [paymentMethod, setPaymentMethod] = useState<"bkash" | "nagad">("bkash");
   const [buyerName, setBuyerName] = useState("");
   const [buyerContact, setBuyerContact] = useState("");
@@ -69,6 +70,16 @@ export default function EbooksPage() {
   const [trxId, setTrxId] = useState("");
   const [submittingOrder, setSubmittingOrder] = useState(false);
   const [orderStatus, setOrderStatus] = useState<{ type: "success" | "error"; text: string } | null>(null);
+
+  const syncCartIds = () => {
+    try {
+      const raw = localStorage.getItem("sahitto_boijhuli_cart");
+      const list: EbookItem[] = raw ? JSON.parse(raw) : [];
+      setCartIds(Array.isArray(list) ? list.map((item) => item.id) : []);
+    } catch {
+      setCartIds([]);
+    }
+  };
 
   const loadEbooks = async (isManualRefresh = false) => {
     if (isManualRefresh) setRefreshing(true);
@@ -98,7 +109,7 @@ export default function EbooksPage() {
         setTimeout(() => setCartNotice(null), 2400);
       }
     } catch {
-      // ইউজার শেয়ার বাতিল করলে কিছু করার নেই
+      // ignore
     }
   };
 
@@ -114,36 +125,52 @@ export default function EbooksPage() {
     setSelectedBook(null);
     setReadingBook({ ...book, content: sampleContent, is_paid: false });
   };
-
   const handleAddToBoijhuli = (book: EbookItem) => {
     try {
       const key = "sahitto_boijhuli_cart";
       const raw = localStorage.getItem(key);
       const list: EbookItem[] = raw ? JSON.parse(raw) : [];
-      if (list.some((item) => item.id === book.id)) {
-        setCartNotice(`"${book.title}" আগে থেকেই আপনার বইঝুলিতে আছে!`);
+      const exists = list.some((item) => item.id === book.id);
+
+      let nextList: EbookItem[];
+      if (exists) {
+        nextList = list.filter((item) => item.id !== book.id);
+        setCartNotice(`🗑️ "${book.title}" কার্ট থেকে সরানো হয়েছে।`);
       } else {
-        list.unshift({
-          id: book.id,
-          title: book.title,
-          author_name: book.author_name,
-          description: book.description,
-          category: book.category,
-          cover_url: book.cover_url,
-          is_paid: book.is_paid,
-          price: book.price,
-        });
-        localStorage.setItem(key, JSON.stringify(list));
-        setCartNotice(`✅ "${book.title}" আপনার বইঝুলির কার্টে যোগ হয়েছে!`);
+        nextList = [
+          {
+            id: book.id,
+            title: book.title,
+            author_name: book.author_name,
+            description: book.description,
+            category: book.category,
+            cover_url: book.cover_url,
+            is_paid: book.is_paid,
+            price: book.price,
+          },
+          ...list,
+        ];
+        setCartNotice(`✅ "${book.title}" কার্টে যোগ হয়েছে!`);
       }
+
+      localStorage.setItem(key, JSON.stringify(nextList));
+      setCartIds(nextList.map((item) => item.id));
+      window.dispatchEvent(new Event("storage"));
       setTimeout(() => setCartNotice(null), 2600);
     } catch {
-      setCartNotice("কার্টে যোগ করা যায়নি।");
+      setCartNotice("কার্ট আপডেট করা যায়নি।");
     }
   };
 
   useEffect(() => {
     loadEbooks(false);
+    syncCartIds();
+    window.addEventListener("storage", syncCartIds);
+    window.addEventListener("focus", syncCartIds);
+    return () => {
+      window.removeEventListener("storage", syncCartIds);
+      window.removeEventListener("focus", syncCartIds);
+    };
   }, []);
 
   const handleTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
@@ -350,7 +377,6 @@ export default function EbooksPage() {
           </button>
         </div>
 
-        {/* হরাইজন্টাল ট্যাব */}
         <div style={{ display: "flex", gap: "18px", padding: "0 16px", overflowX: "auto" }}>
           {TABS.map((tab) => {
             const isActive = activeTab === tab.key;
@@ -380,7 +406,6 @@ export default function EbooksPage() {
           })}
         </div>
 
-        {/* সব ইবুক ট্যাবের নিচে সাব-ট্যাব: সব / পেইড / ফ্রি */}
         {activeTab === "all" && showAllSubTabs && (
           <div style={{ display: "flex", gap: "8px", padding: "8px 16px 10px", background: "#0b1220" }}>
             {(["all", "paid", "free"] as const).map((sub) => (
@@ -405,7 +430,6 @@ export default function EbooksPage() {
           </div>
         )}
 
-        {/* ক্যাটাগরি ফিল্টার চিপস */}
         {activeTab === "categories" && (
           <div
             style={{
@@ -478,6 +502,7 @@ export default function EbooksPage() {
             {cartNotice}
           </div>
         )}
+
         {loading ? (
           <p style={{ color: "#94a3b8" }}>ইবুক লোড হচ্ছে...</p>
         ) : displayedBooks.length === 0 ? (
@@ -549,7 +574,6 @@ export default function EbooksPage() {
                       </div>
                     )}
 
-                    {/* কভারের ওপরের কমলা ব্যাজে নতুন দাম ও কাটা মূল দাম (বাংলা সংখ্যা + ডানদিকে একটু ওপরে ৳) */}
                     <span
                       style={{
                         position: "absolute",
@@ -627,7 +651,6 @@ export default function EbooksPage() {
           </div>
         )}
 
-        {/* সিনোপসিস মোডাল */}
         {selectedBook && (
           <div
             onClick={() => setSelectedBook(null)}
@@ -677,7 +700,6 @@ export default function EbooksPage() {
                 ✕
               </button>
 
-              {/* বইয়ের কভার, নাম, লেখক ও দাম (কেন্দ্রস্থিত) */}
               <div style={{ display: "flex", flexDirection: "column", alignItems: "center", textAlign: "center", marginBottom: "14px" }}>
                 <div
                   style={{
@@ -744,8 +766,7 @@ export default function EbooksPage() {
                   )}
                 </div>
               </div>
-
-              {/* ৩টি আইকন অ্যাকশন: কার্টে যোগ করুন, গিফট পাঠান, শেয়ার করুন */}
+              {/* ৩টি আইকন অ্যাকশন: কার্টে যোগ করুন / কার্ট থেকে সরান, গিফট পাঠান, শেয়ার করুন */}
               <div
                 style={{
                   display: "grid",
@@ -757,24 +778,30 @@ export default function EbooksPage() {
                   marginBottom: "14px",
                 }}
               >
-                <button
-                  type="button"
-                  onClick={() => handleAddToBoijhuli(selectedBook)}
-                  style={{
-                    background: "transparent",
-                    border: "none",
-                    color: "#cbd5e1",
-                    display: "flex",
-                    flexDirection: "column",
-                    alignItems: "center",
-                    gap: "5px",
-                    fontSize: "12px",
-                    cursor: "pointer",
-                  }}
-                >
-                  <span style={{ fontSize: "20px" }}>🛒</span>
-                  <span>কার্টে যোগ করুন</span>
-                </button>
+                {(() => {
+                  const inCart = cartIds.includes(selectedBook.id);
+                  return (
+                    <button
+                      type="button"
+                      onClick={() => handleAddToBoijhuli(selectedBook)}
+                      style={{
+                        background: "transparent",
+                        border: "none",
+                        color: inCart ? "#fca5a5" : "#cbd5e1",
+                        display: "flex",
+                        flexDirection: "column",
+                        alignItems: "center",
+                        gap: "5px",
+                        fontSize: "12px",
+                        fontWeight: inCart ? 700 : 500,
+                        cursor: "pointer",
+                      }}
+                    >
+                      <span style={{ fontSize: "20px" }}>{inCart ? "🗑️" : "🛒"}</span>
+                      <span>{inCart ? "কার্ট থেকে সরান" : "কার্টে যোগ করুন"}</span>
+                    </button>
+                  );
+                })()}
 
                 <button
                   type="button"
@@ -815,7 +842,6 @@ export default function EbooksPage() {
                 </button>
               </div>
 
-              {/* ২টি প্রধান বাটন: একটু পড়ুন | এখনই কিনুন */}
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px", marginBottom: "16px" }}>
                 <button
                   type="button"
@@ -873,20 +899,19 @@ export default function EbooksPage() {
                       padding: "12px 10px",
                       borderRadius: "999px",
                       border: "none",
-                      background: "#22c55e",
-                      color: "#052e16",
+                      background: cartIds.includes(selectedBook.id) ? "#ef4444" : "#22c55e",
+                      color: cartIds.includes(selectedBook.id) ? "#fff" : "#052e16",
                       fontWeight: 800,
                       fontSize: "14px",
                       cursor: "pointer",
                     }}
                   >
-                    বইঝুলিতে রাখুন
+                    {cartIds.includes(selectedBook.id) ? "কার্ট থেকে সরান" : "কার্টে যোগ করুন"}
                   </button>
                 )}
               </div>
 
               {/* বইটি সম্পর্কে / সিনোপসিস */}
-              <div
                 style={{
                   background: "#020617",
                   border: "1px solid #1e293b",
@@ -913,7 +938,6 @@ export default function EbooksPage() {
           </div>
         )}
 
-        {/* পেমেন্ট মোডাল */}
         {buyingBook && !modalError && (
           <EbookPurchaseModal
             ebookId={buyingBook.id}
