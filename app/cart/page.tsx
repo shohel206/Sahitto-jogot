@@ -60,14 +60,16 @@ export default function CartPage() {
   }, []);
 
   const removeFromCart = (id: string) => {
-    const next = items.filter((item) => item.id !== id);
-    setItems(next);
-    try {
-      localStorage.setItem(CART_KEY, JSON.stringify(next));
-      window.dispatchEvent(new Event("storage"));
-    } catch {
-      // ignore
-    }
+    setItems((prev) => {
+      const next = prev.filter((item) => item.id !== id);
+      try {
+        localStorage.setItem(CART_KEY, JSON.stringify(next));
+        window.dispatchEvent(new Event("storage"));
+      } catch {
+        // ignore
+      }
+      return next;
+    });
   };
 
   const totalAmount = items.reduce(
@@ -280,7 +282,9 @@ export default function CartPage() {
           price={buyingBook.price}
           onClose={() => setBuyingBook(null)}
           onSuccess={() => {
-            removeFromCart(buyingBook.id);
+            const purchasedId = buyingBook.id;
+            removeFromCart(purchasedId);
+            setBuyingBook(null);
           }}
         />
       )}
