@@ -75,3 +75,232 @@ jobs:
                   mavenCentral()
               }
           }
+          rootProject.name = "SahittoJogot"
+          include ":app"
+          EOF
+
+          cat <<EOF > webview-app/build.gradle
+          plugins {
+              id "com.android.application" version "8.5.2" apply false
+          }
+          EOF
+
+          cat <<EOF > webview-app/gradle.properties
+          org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8
+          android.useAndroidX=true
+          EOF
+
+          cat <<EOF > webview-app/app/build.gradle
+          plugins {
+              id "com.android.application"
+          }
+          android {
+              namespace "com.sahittojogot.app"
+              compileSdk 34
+              defaultConfig {
+                  applicationId "${{ inputs.package_name || 'com.sahittojogot.app' }}"
+                  minSdk 23
+                  targetSdk 34
+                  versionCode 9
+                  versionName "1.0.9"
+              }
+              signingConfigs {
+                  release {
+                      storeFile file("release.keystore")
+                      storePassword "sahitto123"
+                      keyAlias "sahitto"
+                      keyPassword "sahitto123"
+                      enableV1Signing true
+                      enableV2Signing true
+                      enableV3Signing true
+                  }
+              }
+              buildTypes {
+                  release {
+                      signingConfig signingConfigs.release
+                      minifyEnabled false
+                      shrinkResources false
+                  }
+              }
+              compileOptions {
+                  sourceCompatibility JavaVersion.VERSION_17
+                  targetCompatibility JavaVersion.VERSION_17
+              }
+          }
+          dependencies {
+              implementation "androidx.appcompat:appcompat:1.6.1"
+          }
+          EOF
+
+          cat <<EOF > webview-app/app/src/main/AndroidManifest.xml
+          <?xml version="1.0" encoding="utf-8"?>
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+              <uses-permission android:name="android.permission.INTERNET" />
+              <application
+                  android:allowBackup="true"
+                  android:icon="@drawable/ic_launcher"
+                  android:roundIcon="@drawable/ic_launcher"
+                  android:label="@string/app_name"
+                  android:usesCleartextTraffic="true"
+                  android:theme="@style/Theme.AppCompat.Light.NoActionBar">
+                  <activity
+                      android:name=".MainActivity"
+                      android:exported="true"
+                      android:configChanges="orientation|screenSize|keyboardHidden">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN" />
+                          <category android:name="android.intent.category.LAUNCHER" />
+                      </intent-filter>
+                  </activity>
+              </application>
+          </manifest>
+          EOF
+
+          ICON_PATH="webview-app/app/src/main/res/drawable/ic_launcher.png"
+          if curl -fsSL "https://sahitto-jogot.vercel.app/icon" -o "$ICON_PATH" && file "$ICON_PATH" | grep -qiE "PNG|JPEG"; then
+            echo "Downloaded real app icon"
+          else
+            rm -f "$ICON_PATH"
+          fi
+          if [ ! -f "$ICON_PATH" ]; then
+            printf '%s\n' \
+              '<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">' \
+              '  <path android:fillColor="#0F172A" android:pathData="M0,0h108v108h-108z" />' \
+              '  <path android:fillColor="#F59E0B" android:pathData="M34,30h40c4.4,0 8,3.6 8,8v32c0,4.4 -3.6,8 -8,8h-40c-4.4,0 -8,-3.6 -8,-8v-32c0,-4.4 3.6,-8 8,-8zM38,42v4h32v-4h-32zM38,52v4h32v-4h-32zM38,62v4h20v-4h-20z" />' \
+              '</vector>' > webview-app/app/src/main/res/drawable/ic_launcher.xml
+          fi
+
+          cat <<EOF > webview-app/app/src/main/res/values/strings.xml
+          <resources>
+              <string name="app_name">${{ inputs.app_name || 'Sahitto Jogot' }}</string>
+          </resources>
+          EOF
+
+          cat <<EOF > webview-app/app/src/main/java/com/sahittojogot/app/MainActivity.java
+          package com.sahittojogot.app;
+
+          import android.annotation.SuppressLint;
+          import android.app.AlertDialog;
+          import android.content.Intent;
+          import android.content.pm.PackageInfo;
+          import android.net.Uri;
+          import android.os.Bundle;
+          import android.webkit.WebSettings;
+          import android.webkit.WebView;
+          import android.webkit.WebViewClient;
+          import androidx.appcompat.app.AppCompatActivity;
+          import org.json.JSONObject;
+          import java.io.BufferedReader;
+          import java.io.InputStreamReader;
+          import java.net.HttpURLConnection;
+          import java.net.URL;
+
+          public class MainActivity extends AppCompatActivity {
+              private WebView webView;
+              private static final String VERSION_JSON_URL = "https://sahitto-jogot.vercel.app/version.json";
+
+              @SuppressLint("SetJavaScriptEnabled")
+              @Override
+              protected void onCreate(Bundle savedInstanceState) {
+                  super.onCreate(savedInstanceState);
+                  webView = new WebView(this);
+                  setContentView(webView);
+                  WebSettings settings = webView.getSettings();
+                  settings.setJavaScriptEnabled(true);
+                  settings.setDomStorageEnabled(true);
+                  settings.setLoadWithOverviewMode(true);
+                  settings.setUseWideViewPort(true);
+                  webView.setWebViewClient(new WebViewClient());
+                  webView.loadUrl("https://sahitto-jogot.vercel.app");
+                  checkForUpdate();
+              }
+
+              private void checkForUpdate() {
+                  new Thread(() -> {
+                      try {
+                          URL url = new URL(VERSION_JSON_URL);
+                          HttpURLConnection conn = (HttpURLConnection) url.openConnection();
+                          conn.setConnectTimeout(5000);
+                          conn.setReadTimeout(5000);
+                          conn.setRequestMethod("GET");
+
+                          if (conn.getResponseCode() == 200) {
+                              BufferedReader reader = new BufferedReader(new InputStreamReader(conn.getInputStream()));
+                              StringBuilder sb = new StringBuilder();
+                              String line;
+                              while ((line = reader.readLine()) != null) {
+                                  sb.append(line);
+                              }
+                              reader.close();
+
+                              JSONObject json = new JSONObject(sb.toString());
+                              int latestCode = json.optInt("versionCode", 0);
+                              String latestName = json.optString("versionName", "");
+                              String apkUrl = json.optString("apkUrl", "https://github.com/shohel206/Sahitto-jogot/releases");
+                              String notes = json.optString("notes", "নতুন ভার্সন এসেছে। আপডেট করতে নিচের বাটনে চাপুন।");
+                              boolean forceUpdate = json.optBoolean("forceUpdate", false);
+
+                              PackageInfo pInfo = getPackageManager().getPackageInfo(getPackageName(), 0);
+                              int currentCode = pInfo.versionCode;
+
+                              if (latestCode > currentCode) {
+                                  runOnUiThread(() -> showUpdateDialog(latestName, notes, apkUrl, forceUpdate));
+                              }
+                          }
+                          conn.disconnect();
+                      } catch (Exception ignored) {
+                      }
+                  }).start();
+              }
+
+              private void showUpdateDialog(String versionName, String notes, String apkUrl, boolean forceUpdate) {
+                  if (isFinishing() || isDestroyed()) return;
+                  AlertDialog.Builder builder = new AlertDialog.Builder(this);
+                  builder.setTitle("নতুন আপডেট এসেছে (" + versionName + ")");
+                  builder.setMessage(notes);
+                  builder.setCancelable(!forceUpdate);
+                  builder.setPositiveButton("আপডেট করুন", (dialog, which) -> {
+                      Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(apkUrl));
+                      startActivity(intent);
+                  });
+                  if (!forceUpdate) {
+                      builder.setNegativeButton("পরে", null);
+                  }
+                  builder.show();
+              }
+
+              @Override
+              public void onBackPressed() {
+                  if (webView.canGoBack()) {
+                      webView.goBack();
+                  } else {
+                      super.onBackPressed();
+                  }
+              }
+          }
+          EOF
+
+      - name: Build & Sign Universal APK
+        run: |
+          set -e
+          cd webview-app
+          keytool -genkeypair -v -keystore app/release.keystore -alias sahitto -keyalg RSA -keysize 2048 -validity 10000 -storepass sahitto123 -keypass sahitto123 -dname "CN=Sahitto Jogot, OU=App, O=Sahitto Jogot, L=Dhaka, ST=Dhaka, C=BD"
+          gradle assembleRelease --no-daemon
+          mkdir -p ../dist-apk
+          cp app/build/outputs/apk/release/app-release.apk ../dist-apk/Sahitto-Jogot.apk
+          "$BUILD_TOOLS/apksigner" verify --verbose ../dist-apk/Sahitto-Jogot.apk
+
+      - name: Upload APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: sahitto-jogot-apk
+          path: dist-apk/Sahitto-Jogot.apk
+
+      - name: Publish APK to GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ inputs.version_tag }}
+          name: Sahitto Jogot ${{ inputs.version_tag }}
+          files: dist-apk/Sahitto-Jogot.apk
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
