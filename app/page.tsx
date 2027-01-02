@@ -67,6 +67,7 @@ export default function HomePage() {
   const [pullStartY, setPullStartY] = useState<number | null>(null);
   const [pullDistance, setPullDistance] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
+  const [cartCount, setCartCount] = useState(0);
 
   function applyUser(
     user: { id: string; email?: string | null; user_metadata?: Record<string, unknown> } | null
@@ -112,8 +113,24 @@ export default function HomePage() {
       applyUser(session?.user ?? null);
     });
 
+    const updateCartCount = () => {
+      try {
+        const raw = localStorage.getItem("sahitto_boijhuli_cart");
+        const parsed = raw ? JSON.parse(raw) : [];
+        setCartCount(Array.isArray(parsed) ? parsed.length : 0);
+      } catch {
+        setCartCount(0);
+      }
+    };
+
+    updateCartCount();
+    window.addEventListener("storage", updateCartCount);
+    window.addEventListener("focus", updateCartCount);
+
     return () => {
       listener.subscription.unsubscribe();
+      window.removeEventListener("storage", updateCartCount);
+      window.removeEventListener("focus", updateCartCount);
     };
   }, []);
 
@@ -320,7 +337,7 @@ export default function HomePage() {
           style={{
             display: "flex",
             justifyContent: "space-between",
-            alignItems: "center",
+            alignItems: "flex-start",
             paddingBottom: "0.9rem",
             borderBottom: "1px solid #334155",
             gap: "0.75rem",
@@ -346,29 +363,83 @@ export default function HomePage() {
             </div>
           </div>
 
-          <div style={{ display: "flex", gap: "0.5rem", alignItems: "center", flexShrink: 0 }}>
-            {!userEmail && (
-              <Link
-                href="/auth"
-                style={{
-                  padding: "0.45rem 0.8rem",
-                  borderRadius: "8px",
-                  background: "#38bdf8",
-                  color: "#0f172a",
-                  textDecoration: "none",
-                  fontWeight: 700,
-                  fontSize: "0.85rem",
-                }}
-              >
-                লগইন
-              </Link>
-            )}
-            <NotificationBell userId={userId} />
-            <AppMenuDrawer
-              userEmail={userEmail}
-              onSignOut={handleSignOut}
-              onShareApp={handleShareApp}
-            />
+          <div
+            style={{
+              display: "flex",
+              flexDirection: "column",
+              alignItems: "flex-end",
+              gap: "0.45rem",
+              flexShrink: 0,
+            }}
+          >
+            <Link
+              href="/shelf"
+              aria-label="বইঝুলি কার্ট"
+              style={{
+                position: "relative",
+                display: "inline-flex",
+                alignItems: "center",
+                justifyContent: "center",
+                width: "36px",
+                height: "36px",
+                borderRadius: "10px",
+                border: "1px solid #334155",
+                background: "#1e293b",
+                color: "#f8fafc",
+                textDecoration: "none",
+                fontSize: "1.05rem",
+              }}
+            >
+              🛒
+              {cartCount > 0 && (
+                <span
+                  style={{
+                    position: "absolute",
+                    top: "-6px",
+                    right: "-6px",
+                    minWidth: "18px",
+                    height: "18px",
+                    padding: "0 4px",
+                    borderRadius: "999px",
+                    background: "#ef4444",
+                    color: "#ffffff",
+                    fontSize: "0.68rem",
+                    fontWeight: 800,
+                    display: "inline-flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    lineHeight: 1,
+                  }}
+                >
+                  {toBanglaNumber(cartCount)}
+                </span>
+              )}
+            </Link>
+
+            <div style={{ display: "flex", gap: "0.5rem", alignItems: "center" }}>
+              {!userEmail && (
+                <Link
+                  href="/auth"
+                  style={{
+                    padding: "0.45rem 0.8rem",
+                    borderRadius: "8px",
+                    background: "#38bdf8",
+                    color: "#0f172a",
+                    textDecoration: "none",
+                    fontWeight: 700,
+                    fontSize: "0.85rem",
+                  }}
+                >
+                  লগইন
+                </Link>
+              )}
+              <NotificationBell userId={userId} />
+              <AppMenuDrawer
+                userEmail={userEmail}
+                onSignOut={handleSignOut}
+                onShareApp={handleShareApp}
+              />
+            </div>
           </div>
         </header>
 
