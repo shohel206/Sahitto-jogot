@@ -18,22 +18,28 @@ export async function GET(req: Request) {
   const { searchParams } = new URL(req.url);
   const userId = (searchParams.get("user_id") || "").trim();
   const email = (searchParams.get("email") || "").trim();
+  const rawPhone = (searchParams.get("phone") || "").trim();
+  const normalizedPhone = rawPhone.replace(/\D/g, "");
 
-  if (!userId && !email) {
+  if (!userId && !email && !normalizedPhone) {
     return NextResponse.json({ books: [] });
   }
 
   let ordersQuery = supabase
     .from("ebook_orders")
-    .select("id, ebook_id, amount, status, created_at, buyer_contact, user_id")
+    .select("id, ebook_id, amount, status, created_at, buyer_contact, sender_number, user_id")
     .order("created_at", { ascending: false });
 
-  if (userId && email) {
-    ordersQuery = ordersQuery.or(`user_id.eq.${userId},buyer_contact.ilike.%${email}%`);
-  } else if (userId) {
-    ordersQuery = ordersQuery.eq("user_id", userId);
-  } else {
-    ordersQuery = ordersQuery.ilike("buyer_contact", `%${email}%`);
+  const filters: string[] = [];
+  if (userId) filters.push(`user_id.eq.${userId}`);
+  if (email) filters.push(`buyer_contact.ilike.%${email}%`);
+  if (normalizedPhone) {
+    filters.push(`buyer_contact.ilike.%${normalizedPhone}%`);
+    filters.push(`sender_number.ilike.%${normalizedPhone}%`);
+  }
+
+  if (filters.length > 0) {
+    ordersQuery = ordersQuery.or(filters.join(","));
   }
 
   const { data: orders, error: ordersErr } = await ordersQuery;
