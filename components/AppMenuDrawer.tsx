@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { supabase } from "@/lib/supabase";
 import PushNotificationButton from "@/components/PushNotificationButton";
+import MenuFeedbackButton from "@/components/MenuFeedbackButton";
 
 interface AppMenuDrawerProps {
   userEmail: string | null;
@@ -29,22 +30,26 @@ export default function AppMenuDrawer({
         return;
       }
 
-      const { data: authData } = await supabase.auth.getUser();
-      const user = authData.user;
-      if (!user) {
+      try {
+        const { data: authData } = await supabase.auth.getUser();
+        const user = authData.user;
+        if (!user) {
+          if (active) setIsStaff(false);
+          return;
+        }
+
+        const { data: profile } = await supabase
+          .from("profiles")
+          .select("role")
+          .eq("id", user.id)
+          .maybeSingle();
+
+        const role = String(profile?.role || "user");
+        if (active) {
+          setIsStaff(role === "admin" || role === "moderator");
+        }
+      } catch {
         if (active) setIsStaff(false);
-        return;
-      }
-
-      const { data: profile } = await supabase
-        .from("profiles")
-        .select("role")
-        .eq("id", user.id)
-        .maybeSingle();
-
-      const role = String(profile?.role || "user");
-      if (active) {
-        setIsStaff(role === "admin" || role === "moderator");
       }
     }
 
@@ -150,21 +155,38 @@ export default function AppMenuDrawer({
                   💬 মেসেজ
                 </Link>
                 {isStaff && (
-                  <Link
-                    href="/admin"
-                    onClick={() => setOpen(false)}
-                    style={{
-                      color: "#fde047",
-                      textDecoration: "none",
-                      padding: "0.6rem",
-                      background: "rgba(234, 179, 8, 0.14)",
-                      border: "1px solid #eab308",
-                      borderRadius: "8px",
-                      fontWeight: 700,
-                    }}
-                  >
-                    🛡️ অ্যাডমিন প্যানেল
-                  </Link>
+                  <>
+                    <Link
+                      href="/admin"
+                      onClick={() => setOpen(false)}
+                      style={{
+                        color: "#fde047",
+                        textDecoration: "none",
+                        padding: "0.6rem",
+                        background: "rgba(234, 179, 8, 0.14)",
+                        border: "1px solid #eab308",
+                        borderRadius: "8px",
+                        fontWeight: 700,
+                      }}
+                    >
+                      🛡️ অ্যাডমিন প্যানেল
+                    </Link>
+                    <Link
+                      href="/admin/feedback"
+                      onClick={() => setOpen(false)}
+                      style={{
+                        color: "#fbbf24",
+                        textDecoration: "none",
+                        padding: "0.6rem",
+                        background: "rgba(245, 158, 11, 0.12)",
+                        border: "1px solid #d97706",
+                        borderRadius: "8px",
+                        fontWeight: 700,
+                      }}
+                    >
+                      📋 মতামত প্যানেল
+                    </Link>
+                  </>
                 )}
               </>
             ) : (
@@ -182,6 +204,10 @@ export default function AppMenuDrawer({
                 <PushNotificationButton />
               </div>
             )}
+
+            <div style={{ padding: "0.1rem 0" }}>
+              <MenuFeedbackButton />
+            </div>
 
             <button
               type="button"
