@@ -470,6 +470,7 @@ export default function EbooksPage() {
                       </div>
                     )}
 
+                    {/* কভারের ওপরের কমলা ব্যাজে কাটা মূল দাম ও নতুন দাম */}
                     <span
                       style={{
                         position: "absolute",
@@ -484,7 +485,7 @@ export default function EbooksPage() {
                         color: "#fff",
                         display: "inline-flex",
                         alignItems: "center",
-                        gap: "4px",
+                        gap: "5px",
                       }}
                     >
                       {book.is_paid ? (
