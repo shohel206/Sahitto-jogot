@@ -151,6 +151,13 @@ export default function AppMenuDrawer({
             >
               📝 ইবুক প্রকাশ
             </Link>
+            <Link
+              href="/author/dashboard"
+              onClick={() => setOpen(false)}
+              style={{ color: "#86efac", textDecoration: "none", padding: "0.6rem", background: "#1e293b", borderRadius: "8px", fontWeight: 700 }}
+            >
+              💼 লেখকের ড্যাশবোর্ড
+            </Link>
 
             {userEmail ? (
               <>
