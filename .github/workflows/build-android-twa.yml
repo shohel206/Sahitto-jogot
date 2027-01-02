@@ -14,9 +14,9 @@ on:
         default: "com.sahittojogot.app"
         type: string
       version_tag:
-        description: "Release Tag (e.g. v1.0.3)"
+        description: "Release Tag (e.g. v1.0.4)"
         required: false
-        default: "v1.0.3"
+        default: "v1.0.4"
         type: string
 
 permissions:
@@ -59,27 +59,6 @@ jobs:
           mkdir -p webview-app/app/src/main/res/values
           mkdir -p webview-app/app/src/main/res/drawable
 
-          cat <<EOF > webview-app/app/src/main/res/drawable/ic_launcher_bg.xml
-          <?xml version="1.0" encoding="utf-8"?>
-          <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
-              <solid android:color="#0F172A" />
-              <corners android:radius="24dp" />
-          </shape>
-          EOF
-
-          cat <<EOF > webview-app/app/src/main/res/drawable/ic_launcher.xml
-          <?xml version="1.0" encoding="utf-8"?>
-          <vector xmlns:android="http://schemas.android.com/apk/res/android"
-              android:width="108dp"
-              android:height="108dp"
-              android:viewportWidth="108"
-              android:viewportHeight="108">
-              <path android:fillColor="#0F172A" android:pathData="M0,0h108v108h-108z" />
-              <path android:fillColor="#F59E0B" android:pathData="M34,26h40c4.4,0 8,3.6 8,8v40c0,4.4 -3.6,8 -8,8h-40c-4.4,0 -8,-3.6 -8,-8v-40c0,-4.4 3.6,-8 8,-8z" />
-              <path android:fillColor="#0F172A" android:pathData="M44,40h20v6h-20zM44,52h20v6h-20zM44,64h12v6h-12z" />
-          </vector>
-          EOF
-
           cat <<EOF > webview-app/settings.gradle
           pluginManagement {
               repositories {
@@ -115,128 +94,4 @@ jobs:
               id "com.android.application"
           }
           android {
-              namespace "com.sahittojogot.app"
-              compileSdk 34
-              defaultConfig {
-                  applicationId "${{ inputs.package_name || 'com.sahittojogot.app' }}"
-                  minSdk 21
-                  targetSdk 34
-                  versionCode 3
-                  versionName "1.0.3"
-              }
-              buildTypes {
-                  release {
-                      minifyEnabled false
-                  }
-                  debug {
-                      debuggable false
-                  }
-              }
-              compileOptions {
-                  sourceCompatibility JavaVersion.VERSION_17
-                  targetCompatibility JavaVersion.VERSION_17
-              }
-          }
-          dependencies {
-              implementation "androidx.appcompat:appcompat:1.6.1"
-          }
-          EOF
-
-          cat <<EOF > webview-app/app/src/main/AndroidManifest.xml
-          <?xml version="1.0" encoding="utf-8"?>
-          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-              <uses-permission android:name="android.permission.INTERNET" />
-              <application
-                  android:allowBackup="true"
-                  android:icon="@drawable/ic_launcher"
-                  android:roundIcon="@drawable/ic_launcher"
-                  android:label="@string/app_name"
-                  android:usesCleartextTraffic="true"
-                  android:theme="@style/Theme.AppCompat.Light.NoActionBar">
-                  <activity
-                      android:name=".MainActivity"
-                      android:exported="true"
-                      android:configChanges="orientation|screenSize|keyboardHidden">
-                      <intent-filter>
-                          <action android:name="android.intent.action.MAIN" />
-                          <category android:name="android.intent.category.LAUNCHER" />
-                      </intent-filter>
-                  </activity>
-              </application>
-          </manifest>
-          EOF
-
-          cat <<EOF > webview-app/app/src/main/res/values/strings.xml
-          <resources>
-              <string name="app_name">${{ inputs.app_name || 'Sahitto Jogot' }}</string>
-          </resources>
-          EOF
-
-          cat <<EOF > webview-app/app/src/main/java/com/sahittojogot/app/MainActivity.java
-          package com.sahittojogot.app;
-
-          import android.annotation.SuppressLint;
-          import android.os.Bundle;
-          import android.webkit.WebSettings;
-          import android.webkit.WebView;
-          import android.webkit.WebViewClient;
-          import androidx.appcompat.app.AppCompatActivity;
-
-          public class MainActivity extends AppCompatActivity {
-              private WebView webView;
-
-              @SuppressLint("SetJavaScriptEnabled")
-              @Override
-              protected void onCreate(Bundle savedInstanceState) {
-                  super.onCreate(savedInstanceState);
-                  webView = new WebView(this);
-                  setContentView(webView);
-                  WebSettings settings = webView.getSettings();
-                  settings.setJavaScriptEnabled(true);
-                  settings.setDomStorageEnabled(true);
-                  settings.setLoadWithOverviewMode(true);
-                  settings.setUseWideViewPort(true);
-                  webView.setWebViewClient(new WebViewClient());
-                  webView.loadUrl("https://sahitto-jogot.vercel.app");
-              }
-
-              @Override
-              public void onBackPressed() {
-                  if (webView.canGoBack()) {
-                      webView.goBack();
-                  } else {
-                      super.onBackPressed();
-                  }
-              }
-          }
-          EOF
-
-      - name: Build & Sign Universal APK (v1 + v2 + v3)
-        run: |
-          set -e
-          cd webview-app
-          gradle assembleRelease --no-daemon
-          SDK_PATH="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
-          BUILD_TOOLS="$SDK_PATH/build-tools/34.0.0"
-          UNSIGNED_APK="app/build/outputs/apk/release/app-release-unsigned.apk"
-          ALIGNED_APK="app/build/outputs/apk/release/app-aligned.apk"
-          mkdir -p ../dist-apk
-          "$BUILD_TOOLS/zipalign" -v -p 4 "$UNSIGNED_APK" "$ALIGNED_APK"
-          keytool -genkeypair -v -keystore release.keystore -alias sahitto -keyalg RSA -keysize 2048 -validity 10000 -storepass sahitto123 -keypass sahitto123 -dname "CN=Sahitto Jogot, OU=App, O=Sahitto Jogot, L=Dhaka, ST=Dhaka, C=BD"
-          "$BUILD_TOOLS/apksigner" sign --ks release.keystore --ks-pass pass:sahitto123 --key-pass pass:sahitto123 --v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled true --out ../dist-apk/Sahitto-Jogot.apk "$ALIGNED_APK"
-          "$BUILD_TOOLS/apksigner" verify --verbose ../dist-apk/Sahitto-Jogot.apk
-
-      - name: Upload APK Artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: sahitto-jogot-apk
-          path: dist-apk/Sahitto-Jogot.apk
-
-      - name: Publish APK to GitHub Release
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ inputs.version_tag }}
-          name: Sahitto Jogot ${{ inputs.version_tag }}
-          files: dist-apk/Sahitto-Jogot.apk
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+              namespace "com.sahittojogot.app
