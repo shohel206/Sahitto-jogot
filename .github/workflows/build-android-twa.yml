@@ -14,9 +14,9 @@ on:
         default: "com.sahittojogot.app"
         type: string
       version_tag:
-        description: "Release Tag (e.g. v1.0.5)"
+        description: "Release Tag (e.g. v1.0.8)"
         required: false
-        default: "v1.0.5"
+        default: "v1.0.8"
         type: string
 
 permissions:
@@ -55,8 +55,8 @@ jobs:
       - name: Generate Native WebView Android Project
         run: |
           set -e
+          rm -rf webview-app
           mkdir -p webview-app/app/src/main/java/com/sahittojogot/app
-          mkdir -p webview-app/app/src/main/res/layout
           mkdir -p webview-app/app/src/main/res/values
           mkdir -p webview-app/app/src/main/res/drawable
 
@@ -99,14 +99,27 @@ jobs:
               compileSdk 34
               defaultConfig {
                   applicationId "${{ inputs.package_name || 'com.sahittojogot.app' }}"
-                  minSdk 21
+                  minSdk 23
                   targetSdk 34
-                  versionCode 5
-                  versionName "1.0.5"
+                  versionCode 8
+                  versionName "1.0.8"
+              }
+              signingConfigs {
+                  release {
+                      storeFile file("release.keystore")
+                      storePassword "sahitto123"
+                      keyAlias "sahitto"
+                      keyPassword "sahitto123"
+                      enableV1Signing true
+                      enableV2Signing true
+                      enableV3Signing true
+                  }
               }
               buildTypes {
                   release {
+                      signingConfig signingConfigs.release
                       minifyEnabled false
+                      shrinkResources false
                   }
               }
               compileOptions {
@@ -143,7 +156,12 @@ jobs:
           </manifest>
           EOF
 
-          cat <<EOF > webview-app/app/src/main/res/drawable/ic_launcher.xml
+          ICON_PATH="webview-app/app/src/main/res/drawable/ic_launcher.png"
+          if curl -fsSL "https://sahitto-jogot.vercel.app/icon" -o "$ICON_PATH" && file "$ICON_PATH" | grep -qiE "PNG|JPEG"; then
+            echo "Downloaded real app icon"
+          else
+            rm -f "$ICON_PATH"
+            cat <<EOF > webview-app/app/src/main/res/drawable/ic_launcher.xml
           <vector xmlns:android="http://schemas.android.com/apk/res/android"
               android:width="108dp"
               android:height="108dp"
@@ -157,6 +175,7 @@ jobs:
                   android:pathData="M34,30h40c4.4,0 8,3.6 8,8v32c0,4.4 -3.6,8 -8,8h-40c-4.4,0 -8,-3.6 -8,-8v-32c0,-4.4 3.6,-8 8,-8zM38,42v4h32v-4h-32zM38,52v4h32v-4h-32zM38,62v4h20v-4h-20z" />
           </vector>
           EOF
+          fi
 
           cat <<EOF > webview-app/app/src/main/res/values/strings.xml
           <resources>
@@ -203,15 +222,14 @@ jobs:
           }
           EOF
 
-      - name: Build, Align & Sign Universal APK (v1+v2+v3)
+      - name: Build & Sign Universal APK
         run: |
           set -e
           cd webview-app
+          keytool -genkeypair -v -keystore app/release.keystore -alias sahitto -keyalg RSA -keysize 2048 -validity 10000 -storepass sahitto123 -keypass sahitto123 -dname "CN=Sahitto Jogot, OU=App, O=Sahitto Jogot, L=Dhaka, ST=Dhaka, C=BD"
           gradle assembleRelease --no-daemon
-          keytool -genkeypair -v -keystore release.keystore -alias sahitto -keyalg RSA -keysize 2048 -validity 10000 -storepass sahitto123 -keypass sahitto123 -dname "CN=Sahitto Jogot, OU=App, O=Sahitto Jogot, L=Dhaka, ST=Dhaka, C=BD"
           mkdir -p ../dist-apk
-          "$BUILD_TOOLS/zipalign" -f -p 4 app/build/outputs/apk/release/app-release-unsigned.apk ../dist-apk/aligned.apk
-          "$BUILD_TOOLS/apksigner" sign --ks release.keystore --ks-key-alias sahitto --ks-pass pass:sahitto123 --key-pass pass:sahitto123 --v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled true --out ../dist-apk/Sahitto-Jogot.apk ../dist-apk/aligned.apk
+          cp app/build/outputs/apk/release/app-release.apk ../dist-apk/Sahitto-Jogot.apk
           "$BUILD_TOOLS/apksigner" verify --verbose ../dist-apk/Sahitto-Jogot.apk
 
       - name: Upload APK Artifact
