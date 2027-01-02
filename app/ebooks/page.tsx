@@ -457,17 +457,18 @@ export default function EbooksPage() {
                         alt={book.title}
                         style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }}
                       />
-                    ) : (
-                      <div
-                        style={{
-                          padding: "10px",
-                          textAlign: "center",
-                          color: "#fbbf24",
-                          fontSize: "12px",
-                        }}
-                      >
-                        {book.title}
-                      </div>
+                        <div
+                          style={{
+                            padding: "10px",
+                            textAlign: "center",
+                            color: "#fbbf24",
+                            fontSize: "12px",
+                          }}
+                        >
+                          {book.title}
+                        </div>
+                      )}
+
                     {/* কভারের ওপরের কমলা ব্যাজে নতুন দাম ও কাটা মূল দাম (বাংলা সংখ্যা + ডান পাশে ৳) */}
                     <span
                       style={{
