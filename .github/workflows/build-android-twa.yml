@@ -281,10 +281,18 @@ jobs:
           EOF
 
       - name: Build & Sign Universal APK
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
         run: |
           set -e
           cd webview-app
-          keytool -genkeypair -v -keystore app/release.keystore -alias sahitto -keyalg RSA -keysize 2048 -validity 10000 -storepass sahitto123 -keypass sahitto123 -dname "CN=Sahitto Jogot, OU=App, O=Sahitto Jogot, L=Dhaka, ST=Dhaka, C=BD"
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "Using permanent signing key from GitHub Secrets..."
+            echo "$KEYSTORE_B64" | base64 --decode > app/release.keystore
+          else
+            echo "Generating temporary keystore (add ANDROID_KEYSTORE_BASE64 secret for seamless updates)..."
+            keytool -genkeypair -v -keystore app/release.keystore -alias sahitto -keyalg RSA -keysize 2048 -validity 10000 -storepass sahitto123 -keypass sahitto123 -dname "CN=Sahitto Jogot, OU=App, O=Sahitto Jogot, L=Dhaka, ST=Dhaka, C=BD"
+          fi
           gradle assembleRelease --no-daemon
           mkdir -p ../dist-apk
           cp app/build/outputs/apk/release/app-release.apk ../dist-apk/Sahitto-Jogot.apk
