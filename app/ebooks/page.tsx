@@ -1,7 +1,7 @@
 
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import EbookReader from "@/components/EbookReader";
 import EbookPurchaseModal from "@/components/EbookPurchaseModal";
 
@@ -14,13 +14,42 @@ interface EbookItem {
   cover_url: string | null;
   is_paid: boolean;
   price: number;
+  original_price?: number | null;
+  discount_percent?: number;
   content?: string;
+  created_at?: string;
 }
+
+type BrowseTab =
+  | "all"
+  | "weekly"
+  | "monthly"
+  | "bestseller"
+  | "new"
+  | "categories"
+  | "discount"
+  | "budget";
+
+type AllSubFilter = "all" | "paid" | "free";
+
+const TABS: Array<{ key: BrowseTab; label: string }> = [
+  { key: "all", label: "সব ইবুক" },
+  { key: "weekly", label: "সপ্তাহে জনপ্রিয়" },
+  { key: "monthly", label: "মাসে জনপ্রিয়" },
+  { key: "bestseller", label: "বেস্ট সেলার" },
+  { key: "new", label: "নতুন বই" },
+  { key: "categories", label: "ক্যাটাগরি" },
+  { key: "discount", label: "ডিসকাউন্ট" },
+  { key: "budget", label: "স্বল্পদামী (৳১০)" },
+];
 
 export default function EbooksPage() {
   const [ebooks, setEbooks] = useState<EbookItem[]>([]);
   const [loading, setLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState<"all" | "paid" | "free">("all");
+  const [activeTab, setActiveTab] = useState<BrowseTab>("all");
+  const [showAllSubTabs, setShowAllSubTabs] = useState(true);
+  const [allSubFilter, setAllSubFilter] = useState<AllSubFilter>("all");
+  const [selectedCategory, setSelectedCategory] = useState<string>("সব");
   const [selectedBook, setSelectedBook] = useState<EbookItem | null>(null);
   const [readingBook, setReadingBook] = useState<EbookItem | null>(null);
   const [buyingBook, setBuyingBook] = useState<EbookItem | null>(null);
@@ -35,15 +64,54 @@ export default function EbooksPage() {
       .finally(() => setLoading(false));
   }, []);
 
-  const filteredBooks = ebooks.filter((book) => {
-    if (activeTab === "paid") return book.is_paid;
-    if (activeTab === "free") return !book.is_paid;
-    return true;
-  });
+  const categories = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const b of ebooks) {
+      const cat = b.category || "অন্যান্য";
+      map.set(cat, (map.get(cat) || 0) + 1);
+    }
+    return Array.from(map.entries());
+  }, [ebooks]);
+
+  const displayedBooks = useMemo(() => {
+    const list = [...ebooks];
+    switch (activeTab) {
+      case "all":
+        if (allSubFilter === "paid") return list.filter((b) => b.is_paid);
+        if (allSubFilter === "free") return list.filter((b) => !b.is_paid);
+        return list;
+      case "discount":
+        return list.filter(
+          (b) =>
+            b.is_paid &&
+            (Number(b.discount_percent || 0) > 0 ||
+              (b.original_price != null && Number(b.original_price) > Number(b.price)))
+        );
+      case "budget":
+        return list.filter(
+          (b) => b.is_paid && Number(b.price || 0) > 0 && Number(b.price || 0) <= 10
+        );
+      case "bestseller":
+        return list
+          .filter((b) => b.is_paid)
+          .sort((a, b) => Number(b.price || 0) - Number(a.price || 0));
+      case "new":
+        return list.sort((a, b) =>
+          String(b.created_at || "").localeCompare(String(a.created_at || ""))
+        );
+      case "monthly":
+        return [...list].reverse();
+      case "categories":
+        if (selectedCategory === "সব") return list;
+        return list.filter((b) => (b.category || "অন্যান্য") === selectedCategory);
+      default:
+        return list;
+    }
+  }, [ebooks, activeTab, allSubFilter, selectedCategory]);
 
   if (readingBook) {
     return (
-      <main style={{ maxWidth: "820px", margin: "0 auto", padding: "20px 16px" }}>
+      <main style={{ maxWidth: "820px", margin: "0 auto", padding: "20px 16px", background: "#090d16", minHeight: "100vh" }}>
         <EbookReader
           title={readingBook.title}
           authorName={readingBook.author_name}
@@ -60,358 +128,308 @@ export default function EbooksPage() {
   }
 
   return (
-    <main style={{ maxWidth: "1020px", margin: "0 auto", padding: "20px 14px", color: "#f8fafc" }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "12px", marginBottom: "14px", flexWrap: "wrap" }}>
-        <div>
-          <h1 style={{ margin: 0, color: "#f59e0b", fontSize: "23px" }}>📚 ব্রাউজ — সাহিত্য জগৎ ইবুক</h1>
-          <p style={{ margin: "4px 0 0 0", color: "#94a3b8", fontSize: "13px" }}>
-            প্রচ্ছদে ক্লিক করে সিনোপসিস দেখুন। পেইড বই কিনুন, ফ্রি বই সরাসরি পড়ুন।
-          </p>
+    <div style={{ minHeight: "100vh", background: "#090d16", color: "#f8fafc", paddingBottom: "84px" }}>
+      <header style={{ position: "sticky", top: 0, zIndex: 20, background: "#090d16", borderBottom: "1px solid #1e293b" }}>
+        <div style={{ padding: "14px 16px 8px" }}>
+          <h1 style={{ margin: 0, fontSize: "21px", fontWeight: 700, color: "#f59e0b" }}>ব্রাউজ</h1>
         </div>
-      </div>
 
-      {/* ফিল্টার ট্যাব */}
-      <div
-        style={{
-          display: "flex",
-          gap: "8px",
-          borderBottom: "1px solid #1e293b",
-          paddingBottom: "10px",
-          marginBottom: "18px",
-          overflowX: "auto",
-        }}
-      >
-        {[
-          { key: "all", label: "সব ইবুক" },
-          { key: "paid", label: "পেইড বেস্টসেলার" },
-          { key: "free", label: "ফ্রি ইবুক" },
-        ].map((tab) => {
-          const active = activeTab === tab.key;
-          return (
+        {/* হরাইজন্টাল ট্যাব */}
+        <div style={{ display: "flex", gap: "18px", padding: "0 16px", overflowX: "auto" }}>
+          {TABS.map((tab) => {
+            const isActive = activeTab === tab.key;
+            return (
+              <button
+                key={tab.key}
+                type="button"
+                onClick={() => {
+                  setActiveTab(tab.key);
+                  setShowAllSubTabs(tab.key === "all");
+                }}
+                style={{
+                  background: "transparent",
+                  border: "none",
+                  borderBottom: isActive ? "2.5px solid #38bdf8" : "2.5px solid transparent",
+                  color: isActive ? "#f8fafc" : "#94a3b8",
+                  fontWeight: isActive ? 700 : 500,
+                  fontSize: "14px",
+                  padding: "10px 2px",
+                  cursor: "pointer",
+                  whiteSpace: "nowrap",
+                }}
+              >
+                {tab.label}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* সব ইবুক ট্যাবের নিচে সাব-ট্যাব: সব / পেইড / ফ্রি */}
+        {activeTab === "all" && showAllSubTabs && (
+          <div style={{ display: "flex", gap: "8px", padding: "8px 16px 10px", background: "#0b1220" }}>
+            {(["all", "paid", "free"] as const).map((sub) => (
+              <button
+                key={sub}
+                type="button"
+                onClick={() => setAllSubFilter(sub)}
+                style={{
+                  padding: "5px 12px",
+                  borderRadius: "999px",
+                  border: allSubFilter === sub ? "1px solid #38bdf8" : "1px solid #334155",
+                  background: allSubFilter === sub ? "rgba(56,189,248,0.16)" : "#0f172a",
+                  color: "#f8fafc",
+                  fontSize: "12px",
+                  fontWeight: 700,
+                  cursor: "pointer",
+                }}
+              >
+                {sub === "all" ? "সব" : sub === "paid" ? "পেইড" : "ফ্রি"}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {/* ক্যাটাগরি ফিল্টার চিপস */}
+        {activeTab === "categories" && (
+          <div style={{ display: "flex", gap: "8px", padding: "8px 16px 10px", background: "#0b1220", overflowX: "auto" }}>
             <button
-              key={tab.key}
               type="button"
-              onClick={() => setActiveTab(tab.key as "all" | "paid" | "free")}
+              onClick={() => setSelectedCategory("সব")}
               style={{
-                padding: "8px 14px",
+                padding: "5px 12px",
                 borderRadius: "999px",
-                border: active ? "1px solid #f59e0b" : "1px solid #334155",
-                background: active ? "rgba(245,158,11,0.18)" : "#0f172a",
-                color: active ? "#fbbf24" : "#cbd5e1",
-                fontWeight: 700,
-                fontSize: "13px",
+                border: selectedCategory === "সব" ? "1px solid #38bdf8" : "1px solid #334155",
+                background: "#0f172a",
+                color: "#f8fafc",
+                fontSize: "12px",
                 cursor: "pointer",
                 whiteSpace: "nowrap",
               }}
             >
-              {tab.label}
+              সব ({ebooks.length})
             </button>
-          );
-        })}
-      </div>
-
-      {loading ? (
-        <p style={{ color: "#94a3b8" }}>ইবুক লোড হচ্ছে...</p>
-      ) : filteredBooks.length === 0 ? (
-        <div
-          style={{
-            background: "#0f172a",
-            border: "1px solid #334155",
-            borderRadius: "14px",
-            padding: "24px",
-            textAlign: "center",
-            color: "#94a3b8",
-          }}
-        >
-          এই বিভাগে কোনো ইবুক পাওয়া যায়নি।
-        </div>
-      ) : (
-        <div
-          style={{
-            display: "grid",
-            gridTemplateColumns: "repeat(auto-fill, minmax(150px, 1fr))",
-            gap: "16px",
-          }}
-        >
-          {filteredBooks.map((book) => (
-            <article
-              key={book.id}
-              onClick={() => setSelectedBook(book)}
-              style={{
-                cursor: "pointer",
-                display: "flex",
-                flexDirection: "column",
-                gap: "8px",
-              }}
-            >
-              <div
+            {categories.map(([cat, count]) => (
+              <button
+                key={cat}
+                type="button"
+                onClick={() => setSelectedCategory(cat)}
                 style={{
-                  position: "relative",
-                  aspectRatio: "3 / 4.2",
-                  borderRadius: "10px",
-                  overflow: "hidden",
-                  border: "1px solid #334155",
-                  background: "linear-gradient(160deg, #1e293b 0%, #020617 100%)",
-                  boxShadow: "0 10px 24px rgba(0,0,0,0.35)",
+                  padding: "5px 12px",
+                  borderRadius: "999px",
+                  border: selectedCategory === cat ? "1px solid #38bdf8" : "1px solid #334155",
+                  background: "#0f172a",
+                  color: "#f8fafc",
+                  fontSize: "12px",
+                  cursor: "pointer",
+                  whiteSpace: "nowrap",
                 }}
               >
-                {book.cover_url ? (
-                  <img
-                    src={book.cover_url}
-                    alt={book.title}
-                    style={{
-                      width: "100%",
-                      height: "100%",
-                      objectFit: "cover",
-                      display: "block",
-                    }}
-                  />
-                ) : (
-                  <div
-                    style={{
-                      height: "100%",
-                      padding: "12px",
-                      display: "flex",
-                      flexDirection: "column",
-                      justifyContent: "space-between",
-                      textAlign: "center",
-                    }}
-                  >
-                    <span style={{ fontSize: "11px", color: "#fbbf24" }}>{book.category}</span>
-                    <strong style={{ fontSize: "15px", color: "#f8fafc", lineHeight: 1.35 }}>
-                      {book.title}
-                    </strong>
-                    <span style={{ fontSize: "11px", color: "#94a3b8" }}>{book.author_name}</span>
-                  </div>
-                )}
+                {cat} ({count})
+              </button>
+            ))}
+          </div>
+        )}
+      </header>
 
-                <span
-                  style={{
-                    position: "absolute",
-                    left: "8px",
-                    bottom: "8px",
-                    padding: "3px 8px",
-                    borderRadius: "6px",
-                    fontSize: "12px",
-                    fontWeight: 800,
-                    background: book.is_paid ? "#ea580c" : "#16a34a",
-                    color: "#ffffff",
-                    boxShadow: "0 4px 10px rgba(0,0,0,0.45)",
-                  }}
-                >
-                  {book.is_paid ? `৳${book.price}` : "ফ্রি"}
-                </span>
-              </div>
-
-              <div>
-                <h2
-                  style={{
-                    margin: 0,
-                    fontSize: "14px",
-                    fontWeight: 700,
-                    color: "#f8fafc",
-                    lineHeight: 1.35,
-                    display: "-webkit-box",
-                    WebkitLineClamp: 2,
-                    WebkitBoxOrient: "vertical",
-                    overflow: "hidden",
-                  }}
-                >
-                  {book.title}
-                </h2>
-                <div
-                  style={{
-                    marginTop: "2px",
-                    fontSize: "12px",
-                    color: "#94a3b8",
-                    whiteSpace: "nowrap",
-                    overflow: "hidden",
-                    textOverflow: "ellipsis",
-                  }}
-                >
-                  {book.author_name}
-                </div>
-              </div>
-            </article>
-          ))}
-        </div>
-      )}
-
-      {/* সিনোপসিস মোডাল */}
-      {selectedBook && (
-        <div
-          onClick={() => setSelectedBook(null)}
-          style={{
-            position: "fixed",
-            inset: 0,
-            zIndex: 9999,
-            background: "rgba(0,0,0,0.78)",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            padding: "16px",
-          }}
-        >
+      <main style={{ maxWidth: "1020px", margin: "0 auto", padding: "14px" }}>
+        {loading ? (
+          <p style={{ color: "#94a3b8" }}>ইবুক লোড হচ্ছে...</p>
+        ) : displayedBooks.length === 0 ? (
           <div
-            onClick={(e) => e.stopPropagation()}
             style={{
-              width: "100%",
-              maxWidth: "520px",
               background: "#0f172a",
-              border: "1px solid #334155",
-              borderRadius: "16px",
-              padding: "20px",
-              color: "#f8fafc",
-              maxHeight: "88vh",
-              overflowY: "auto",
+              border: "1px solid #1e293b",
+              borderRadius: "14px",
+              padding: "28px",
+              textAlign: "center",
+              color: "#94a3b8",
             }}
           >
-            <div style={{ display: "flex", gap: "14px", marginBottom: "14px" }}>
-              <div
-                style={{
-                  width: "105px",
-                  minWidth: "105px",
-                  aspectRatio: "3 / 4.2",
-                  borderRadius: "10px",
-                  overflow: "hidden",
-                  border: "1px solid #334155",
-                  background: "#020617",
-                }}
-              >
-                {selectedBook.cover_url ? (
-                  <img
-                    src={selectedBook.cover_url}
-                    alt={selectedBook.title}
-                    style={{ width: "100%", height: "100%", objectFit: "cover" }}
-                  />
-                ) : (
-                  <div style={{ padding: "8px", fontSize: "12px", color: "#fbbf24", textAlign: "center" }}>
-                    {selectedBook.title}
-                  </div>
-                )}
-              </div>
+            এই বিভাগে এখনো কোনো ইবুক নেই।
+          </div>
+        ) : (
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: "12px" }}>
+            {displayedBooks.map((book) => {
+              const hasDiscount =
+                book.is_paid &&
+                (Number(book.discount_percent || 0) > 0 ||
+                  (book.original_price != null && Number(book.original_price) > Number(book.price)));
 
-              <div style={{ flex: 1 }}>
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "8px" }}>
-                  <h2 style={{ margin: 0, fontSize: "19px", color: "#f59e0b" }}>{selectedBook.title}</h2>
-                  <button
-                    type="button"
-                    onClick={() => setSelectedBook(null)}
-                    style={{ background: "transparent", border: "none", color: "#94a3b8", fontSize: "20px", cursor: "pointer" }}
-                  >
-                    ✕
-                  </button>
-                </div>
-                <p style={{ margin: "6px 0", fontSize: "13px", color: "#cbd5e1" }}>
-                  লেখক: <strong>{selectedBook.author_name}</strong>
-                </p>
-                <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", alignItems: "center" }}>
-                  <span style={{ padding: "3px 8px", borderRadius: "6px", fontSize: "12px", background: "#1e293b", color: "#38bdf8" }}>
-                    {selectedBook.category}
-                  </span>
-                  <span
+              return (
+                <article
+                  key={book.id}
+                  onClick={() => setSelectedBook(book)}
+                  style={{ cursor: "pointer", display: "flex", flexDirection: "column", gap: "6px" }}
+                >
+                  <div
                     style={{
-                      padding: "3px 8px",
-                      borderRadius: "6px",
-                      fontSize: "12px",
-                      fontWeight: 700,
-                      background: selectedBook.is_paid ? "rgba(245,158,11,0.18)" : "rgba(34,197,94,0.18)",
-                      color: selectedBook.is_paid ? "#fbbf24" : "#86efac",
+                      position: "relative",
+                      aspectRatio: "3 / 4.35",
+                      borderRadius: "8px",
+                      overflow: "hidden",
+                      border: "1px solid #1e293b",
+                      background: "#0f172a",
                     }}
                   >
-                    {selectedBook.is_paid ? `৳${selectedBook.price}` : "ফ্রি"}
-                  </span>
-                </div>
-              </div>
-            </div>
+                    {book.cover_url ? (
+                      <img
+                        src={book.cover_url}
+                        alt={book.title}
+                        style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }}
+                      />
+                    ) : (
+                      <div style={{ padding: "10px", textAlign: "center", color: "#fbbf24", fontSize: "12px" }}>
+                        {book.title}
+                      </div>
+                    )}
 
+                    <span
+                      style={{
+                        position: "absolute",
+                        left: 0,
+                        bottom: "10px",
+                        padding: "2px 7px",
+                        borderTopRightRadius: "6px",
+                        borderBottomRightRadius: "6px",
+                        fontSize: "11px",
+                        fontWeight: 800,
+                        background: book.is_paid ? "#ea580c" : "#16a34a",
+                        color: "#fff",
+                      }}
+                    >
+                      {book.is_paid ? `৳${book.price}` : "ফ্রি"}
+                    </span>
+
+                    {hasDiscount && (
+                      <span
+                        style={{
+                          position: "absolute",
+                          right: "6px",
+                          top: "6px",
+                          padding: "2px 6px",
+                          borderRadius: "6px",
+                          fontSize: "10px",
+                          fontWeight: 800,
+                          background: "#dc2626",
+                          color: "#fff",
+                        }}
+                      >
+                        -{book.discount_percent || 10}%
+                      </span>
+                    )}
+                  </div>
+
+                  <h2 style={{ margin: 0, fontSize: "13px", fontWeight: 700, lineHeight: 1.3 }}>{book.title}</h2>
+                  <div style={{ fontSize: "11px", color: "#94a3b8" }}>{book.author_name}</div>
+                </article>
+              );
+            })}
+          </div>
+        )}
+
+        {/* সিনোপসিস মোডাল */}
+        {selectedBook && (
+          <div
+            onClick={() => setSelectedBook(null)}
+            style={{
+              position: "fixed",
+              inset: 0,
+              zIndex: 9999,
+              background: "rgba(0,0,0,0.8)",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              padding: "16px",
+            }}
+          >
             <div
+              onClick={(e) => e.stopPropagation()}
               style={{
-                background: "#020617",
-                border: "1px solid #1e293b",
-                borderRadius: "12px",
-                padding: "14px",
-                marginBottom: "16px",
+                width: "100%",
+                maxWidth: "500px",
+                background: "#0f172a",
+                border: "1px solid #334155",
+                borderRadius: "16px",
+                padding: "20px",
               }}
             >
-              <strong style={{ display: "block", fontSize: "13px", color: "#94a3b8", marginBottom: "6px" }}>
-                সিনোপসিস (বইয়ের সারসংক্ষেপ)
-              </strong>
-              <p style={{ margin: 0, fontSize: "14px", color: "#e2e8f0", lineHeight: 1.7 }}>
-                {selectedBook.description || "এই ইবুকটির সিনোপসিস এখনো যুক্ত করা হয়নি।"}
+              <h2 style={{ margin: "0 0 6px", color: "#f59e0b" }}>{selectedBook.title}</h2>
+              <p style={{ margin: "0 0 12px", fontSize: "13px", color: "#cbd5e1" }}>
+                লেখক: {selectedBook.author_name}
               </p>
-            </div>
-
-            <div style={{ display: "flex", gap: "10px", justifyContent: "flex-end", flexWrap: "wrap" }}>
-              <button
-                type="button"
-                onClick={() => setSelectedBook(null)}
-                style={{
-                  padding: "10px 14px",
-                  borderRadius: "10px",
-                  border: "1px solid #475569",
-                  background: "transparent",
-                  color: "#cbd5e1",
-                  cursor: "pointer",
-                }}
-              >
-                বন্ধ করুন
-              </button>
-
-              {selectedBook.is_paid ? (
+              <p style={{ margin: "0 0 16px", fontSize: "14px", color: "#e2e8f0", lineHeight: 1.7 }}>
+                {selectedBook.description || "সিনোপসিস নেই।"}
+              </p>
+              <div style={{ display: "flex", gap: "10px", justifyContent: "flex-end" }}>
                 <button
                   type="button"
-                  onClick={() => {
-                    const bookToBuy = selectedBook;
-                    setSelectedBook(null);
-                    setBuyingBook(bookToBuy);
-                  }}
+                  onClick={() => setSelectedBook(null)}
                   style={{
-                    padding: "10px 18px",
+                    padding: "10px 14px",
                     borderRadius: "10px",
-                    border: "none",
-                    background: "#f59e0b",
-                    color: "#0f172a",
-                    fontWeight: 800,
+                    border: "1px solid #475569",
+                    background: "transparent",
+                    color: "#cbd5e1",
                     cursor: "pointer",
                   }}
                 >
-                  ৳{selectedBook.price} দিয়ে কিনুন (বিকাশ/নগদ)
+                  বন্ধ করুন
                 </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => {
-                    const bookToRead = selectedBook;
-                    setSelectedBook(null);
-                    setReadingBook(bookToRead);
-                  }}
-                  style={{
-                    padding: "10px 18px",
-                    borderRadius: "10px",
-                    border: "none",
-                    background: "#22c55e",
-                    color: "#052e16",
-                    fontWeight: 800,
-                    cursor: "pointer",
-                  }}
-                >
-                  ফ্রিতে পড়ুন
-                </button>
-              )}
+                {selectedBook.is_paid ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const b = selectedBook;
+                      setSelectedBook(null);
+                      setBuyingBook(b);
+                    }}
+                    style={{
+                      padding: "10px 18px",
+                      borderRadius: "10px",
+                      border: "none",
+                      background: "#f59e0b",
+                      color: "#0f172a",
+                      fontWeight: 800,
+                      cursor: "pointer",
+                    }}
+                  >
+                    ৳{selectedBook.price} দিয়ে কিনুন
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const b = selectedBook;
+                      setSelectedBook(null);
+                      setReadingBook(b);
+                    }}
+                    style={{
+                      padding: "10px 18px",
+                      borderRadius: "10px",
+                      border: "none",
+                      background: "#22c55e",
+                      color: "#052e16",
+                      fontWeight: 800,
+                      cursor: "pointer",
+                    }}
+                  >
+                    ফ্রিতে পড়ুন
+                  </button>
+                )}
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        )}
 
-      {buyingBook && (
-        <EbookPurchaseModal
-          ebookId={buyingBook.id}
-          title={buyingBook.title}
-          price={buyingBook.price}
-          onClose={() => setBuyingBook(null)}
-        />
-      )}
-    </main>
+        {buyingBook && (
+          <EbookPurchaseModal
+            ebookId={buyingBook.id}
+            title={buyingBook.title}
+            price={buyingBook.price}
+            onClose={() => setBuyingBook(null)}
+          />
+        )}
+      </main>
+    </div>
   );
 }
