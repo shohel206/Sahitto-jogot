@@ -423,10 +423,17 @@ export default function EbooksPage() {
             }}
           >
             {displayedBooks.map((book) => {
+              const discountPct = Number(book.discount_percent || 0);
+              const currentPrice = Number(book.price || 0);
+              const rawOriginal =
+                book.original_price != null && Number(book.original_price) > 0
+                  ? Number(book.original_price)
+                  : discountPct > 0 && discountPct < 100 && currentPrice > 0
+                  ? Math.round(currentPrice / (1 - discountPct / 100))
+                  : null;
               const hasDiscount =
                 book.is_paid &&
-                (Number(book.discount_percent || 0) > 0 ||
-                  (book.original_price != null && Number(book.original_price) > Number(book.price)));
+                (discountPct > 0 || (rawOriginal != null && rawOriginal > currentPrice));
 
               return (
                 <article
@@ -477,7 +484,7 @@ export default function EbooksPage() {
                         color: "#fff",
                       }}
                     >
-                      {book.is_paid ? `৳${book.price}` : "ফ্রি"}
+                      {book.is_paid ? `৳${currentPrice}` : "ফ্রি"}
                     </span>
 
                     {hasDiscount && (
@@ -494,7 +501,7 @@ export default function EbooksPage() {
                           color: "#fff",
                         }}
                       >
-                        -{book.discount_percent || 10}%
+                        -{discountPct || 10}%
                       </span>
                     )}
                   </div>
@@ -503,6 +510,12 @@ export default function EbooksPage() {
                     {book.title}
                   </h2>
                   <div style={{ fontSize: "11px", color: "#94a3b8" }}>{book.author_name}</div>
+                  {book.is_paid && hasDiscount && rawOriginal != null && rawOriginal > currentPrice && (
+                    <div style={{ fontSize: "11px", display: "flex", gap: "6px", alignItems: "center" }}>
+                      <del style={{ color: "#94a3b8" }}>৳{rawOriginal}</del>
+                      <strong style={{ color: "#fbbf24" }}>৳{currentPrice}</strong>
+                    </div>
+                  )}
                 </article>
               );
             })}
